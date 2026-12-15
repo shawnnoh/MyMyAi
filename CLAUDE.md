@@ -47,13 +47,15 @@ LLM에 보여주는 기본 도구는 10개 안팎으로 유지한다. 작은 모
 - `npx expo prebuild -p android` 통과
 - 나침반·기울기 계산식은 수치로 확인
 
+- GitHub Actions에서 arm64 릴리스 APK 빌드 성공 (2026-12-15, run 49474400666, 약 63MB, 디버그 키 서명)
+
 **검증 안 된 것**
-- APK 빌드가 아직 한 번도 끝까지 성공하지 못했다
-- 실기기 동작 전부 (모델 로딩, 도구 호출, 센서 부호, BLE 스캔)
+- 실기기 동작 전부 (설치, 모델 로딩, 도구 호출, 센서 부호, BLE 스캔)
+- EAS Build 경로
 
 ## 빌드 이력과 알려진 문제
 
-- GitHub Actions(`.github/workflows/build-apk.yml`, 수동 실행 전용): Gradle 단계에서 러너 디스크 부족(약 14GB)으로 실패한 적이 있다. 디스크 확보 단계를 추가했지만 성공 여부는 미확인.
+- GitHub Actions(`.github/workflows/build-apk.yml`, 수동 실행 전용): Gradle 단계에서 러너 디스크 부족(약 14GB)으로 실패한 적이 있다. 디스크 확보 단계를 추가한 뒤 성공했다. Gradle 단계만 약 38분 걸리고 디스크를 50GB까지 쓴다(node_modules 8.6GB 포함).
 - `setup.ps1`은 ASCII 전용이어야 한다. Windows PowerShell 5가 BOM 없는 UTF-8의 한글을 깨뜨린다.
 - `package.json`은 저장소에 없다. `setup.ps1`이 최신 Expo 템플릿에서 만들어 온다. 빌드가 안정되면 `package.json`과 lock 파일을 커밋해서 버전을 고정할 것.
 - git 없이 EAS를 쓰려면 `$env:EAS_NO_VCS = "1"`이 필요하다.
