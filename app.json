@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "나만의AI",
+    "slug": "mymyai",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0f1115"
+    },
+    "ios": {
+      "bundleIdentifier": "com.mymyai.app",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSBluetoothAlwaysUsageDescription": "주변 블루투스 기기를 찾고 연결하는 데 사용해요. 스캔 결과는 기기 밖으로 나가지 않아요.",
+        "NSMotionUsageDescription": "나침반과 수평계 같은 센서 도구에 사용해요."
+      }
+    },
+    "android": {
+      "package": "com.mymyai.app",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0f1115"
+      }
+    },
+    "plugins": [
+      "llama.rn",
+      "expo-sqlite",
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "neverForLocation": true
+        }
+      ]
+    ]
+  }
+}

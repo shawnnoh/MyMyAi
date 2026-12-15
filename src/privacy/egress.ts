@@ -1,0 +1,58 @@
+import { logEgress } from '../store/db';
+
+// Egress Gateway: 앱 코드가 외부로 나가는 유일한 문.
+// 이 앱의 JS 코드는 fetch나 다운로드를 직접 부르지 않고 반드시 여기를 거친다.
+//
+// 한계: 네이티브 라이브러리가 직접 여는 연결은 여기서 막을 수 없다.
+// 그래서 의존성 감사와 릴리스 전 패킷 캡처 테스트(PCAPdroid 등)를 함께 해야 한다.
+
+export type EgressPurpose = 'model_download' | 'byok_api' | 'search';
+
+const ALLOWLIST: Record<EgressPurpose, string[]> = {
+  // Hugging Face는 실제 파일을 CDN 호스트로 리다이렉트한다. 리다이렉트 대상은 여기서 검사하지 못한다.
+  model_download: ['huggingface.co'],
+  byok_api: [], // BYOK 단계에서 사용자가 켠 제공사만 추가
+  search: [],
+};
+
+let offline = false;
+
+export function setOffline(v: boolean) {
+  offline = v;
+}
+export function isOffline() {
+  return offline;
+}
+
+export class EgressBlocked extends Error {}
+
+export function assertAllowed(url: string, purpose: EgressPurpose) {
+  if (offline) throw new EgressBlocked('오프라인 스위치가 켜져 있어서 외부 통신을 막았어요.');
+  const host = new URL(url).hostname;
+  const ok = ALLOWLIST[purpose].some((h) => host === h || host.endsWith(`.${h}`));
+  if (!ok) throw new EgressBlocked(`허용 목록에 없는 주소예요: ${host}`);
+  return host;
+}
+
+// 통신을 실제로 수행한 쪽에서 결과와 함께 호출한다.
+export async function recordEgress(entry: {
+  host: string;
+  purpose: EgressPurpose;
+  description: string;
+  bytesOut: number;
+  containsPersonal: boolean;
+}) {
+  await logEgress(entry);
+}
+
+export async function gatewayFetch(
+  url: string,
+  init: RequestInit,
+  meta: { purpose: EgressPurpose; description: string; containsPersonal: boolean },
+) {
+  const host = assertAllowed(url, meta.purpose);
+  const body = typeof init.body === 'string' ? init.body : '';
+  const res = await fetch(url, init);
+  await recordEgress({ host, bytesOut: body.length, ...meta });
+  return res;
+}
