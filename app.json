@@ -6,12 +6,6 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
-    "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0f1115"
-    },
     "ios": {
       "bundleIdentifier": "com.mymyai.app",
       "supportsTablet": false,
@@ -22,11 +16,7 @@
     },
     "android": {
       "package": "com.mymyai.app",
-      "allowBackup": false,
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0f1115"
-      }
+      "allowBackup": false
     },
     "plugins": [
       "llama.rn",

@@ -194,7 +194,7 @@ export function ChatScreen({ engine, model, onChangeModel }: Props) {
             <View style={[s.bubble, s.bubbleAi]}>
               <Text style={s.bubbleText}>{streaming || (status ? `⏳ ${status}…` : '생각하는 중…')}</Text>
             </View>
-          ) : null
+          ) : undefined
         }
       />
 
