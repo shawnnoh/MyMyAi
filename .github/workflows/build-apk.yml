@@ -12,6 +12,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 기본 러너는 여유 공간이 약 14GB라 네이티브 빌드 중에 가득 찬다. 쓰지 않는 도구를 지워 공간을 만든다.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost /usr/share/swift /usr/local/share/powershell /opt/microsoft \
+            /usr/local/share/chromium /usr/local/julia* /opt/hostedtoolcache/go /opt/hostedtoolcache/Python \
+            /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/PyPy
+          sudo docker image prune -af > /dev/null 2>&1 || true
+          df -h /
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -51,7 +62,29 @@ jobs:
 
       - name: Build release APK (arm64)
         working-directory: android
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+        run: |
+          # 디스크 사용량을 1분마다 기록해서, 공간이 모자랄 때 어디서 늘었는지 알 수 있게 한다
+          (while true; do echo "[disk] $(date -u +%H:%M:%S) $(df -h / | tail -1 | awk '{print $3" used, "$4" free"}')"; sleep 60; done) &
+          MON=$!
+          set +e
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --console=plain > ../gradle.log 2>&1
+          RC=$?
+          kill $MON
+          echo "gradle exit code: $RC, log lines: $(wc -l < ../gradle.log)"
+          grep -n -E "error:|FAILED|What went wrong|Exception|No space" ../gradle.log | head -60
+          echo "----- last 120 lines -----"
+          tail -120 ../gradle.log
+          df -h /
+          du -sh ~/.gradle ../node_modules app/build app/.cxx ../node_modules/llama.rn 2>/dev/null
+          exit $RC
+
+      - name: Upload gradle log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-log
+          path: gradle.log
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
