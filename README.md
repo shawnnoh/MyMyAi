@@ -15,20 +15,23 @@
 | 외부 패키지 API와의 타입 일치 | **미검증.** `npx tsc --noEmit`으로 확인 필요 |
 | Android 빌드, 실기기 동작 | **미검증** |
 
-## 설치
+## 설치와 빌드 (EAS Build)
 
-Windows PowerShell에서:
+PC에는 Node.js만 있으면 된다. Android Studio는 필요 없다. 빌드는 Expo 서버에서 돌아간다.
 
 ```powershell
+git clone https://github.com/shawnnoh/MyMyAi C:\dev\MyMyAi
+cd C:\dev\MyMyAi
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
-npx tsc --noEmit
-npx expo prebuild -p android
-npx expo run:android --device
+npm install -g eas-cli
+eas login
+eas build -p android --profile preview
 ```
 
-`setup.ps1`은 최신 Expo 템플릿에서 `package.json` 같은 기본 파일을 가져오고, 필요한 패키지를 현재 SDK에 맞는 버전으로 설치한다. `App.tsx`, `app.json`, `src/`는 덮어쓰지 않는다.
-
-llama.rn은 네이티브 모듈이라 Expo Go에서는 실행되지 않는다. 개발 빌드(`expo run:android`)가 필요하다.
+- `setup.ps1`은 최신 Expo 템플릿에서 `package.json` 같은 기본 파일을 가져오고 필요한 패키지를 설치한다. `App.tsx`, `app.json`, `src/`는 덮어쓰지 않는다.
+- 첫 `eas build`에서 프로젝트 생성과 Android 서명 키 생성을 묻는다. 둘 다 Yes로 답하면 된다.
+- 빌드가 끝나면 APK 다운로드 링크와 QR 코드가 나온다. 폰에서 열어 설치한다.
+- 소스 코드가 Expo 서버로 올라간다. 사용자 데이터는 포함되지 않는다.
 
 ## 실행 전에 확인할 것
 

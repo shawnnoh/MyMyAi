@@ -1,9 +1,8 @@
 name: Build APK
 
+# 수동 실행 전용. 기본 빌드 경로는 EAS Build다(README 참고).
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 
 jobs:
   build:
