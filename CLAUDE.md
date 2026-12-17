@@ -23,7 +23,7 @@
 |---|---|
 | 프레임워크 | React Native + Expo (New Architecture) |
 | 플랫폼 | Android 먼저. iOS는 기능이 줄어든 축소판으로 나중에 |
-| 테스트 기기 | Galaxy S22 Ultra (Snapdragon 8 Gen 1, RAM 12GB) |
+| 테스트 기기 | Galaxy S26+ (2026-12-17 Shawn 정정. 예전 기록의 "S22 Ultra"는 잘못 적은 것) |
 | 모델 | Gemma 4 E2B / E4B. 사양에 맞는 것을 추천해서 다운로드 |
 | 런타임 | llama.rn (GGUF)으로 시작. `LLMEngine` 인터페이스 뒤에 있어서 LiteRT-LM으로 교체 가능 |
 | 폰 내장 AI | 기본 아님. 나중에 선택 엔진으로 추가 |
@@ -102,7 +102,7 @@ LLM에 보여주는 기본 도구는 10개 안팎으로 유지한다. 작은 모
 
 1. **llama.rn API** (`src/engine/LlamaEngine.ts`): 타입은 통과했지만 `completion` 호출을 `any`로 감쌌다. `jinja`, `tools`, `tool_choice` 옵션과 결과의 `tool_calls`, `content` 필드가 실제로 그렇게 동작하는지 확인.
 2. **모델 URL** (`src/models/catalog.ts`): 2026-12-16 HF API로 두 URL과 sha256을 확인했다. 앱에서 해시 검증은 아직 안 한다.
-3. **모델 용량:** GGUF E4B Q4_0은 약 4.6GB, E2B Q4_0은 약 2.8GB다. ggml-org 저장소에 Q4_K_M이 없어서 Q4_0으로 바꿨다(2026-12-16, 처음 URL은 404였음). 12GB 기기에서 빠듯할 수 있으니 E2B부터 시험.
+3. **모델 용량:** GGUF E4B Q4_0은 약 4.6GB, E2B Q4_0은 약 2.8GB다. ggml-org 저장소에 Q4_K_M이 없어서 Q4_0으로 바꿨다(2026-12-16, 처음 URL은 404였음). E4B는 RAM이 빠듯할 수 있으니 E2B부터 시험.
 4. **가속도 부호** (`src/sensors/orientation.ts`의 `ACCEL_SIGN`): 나침반이 좌우로 뒤집히거나 수평계 기포가 반대로 가면 바꾼다.
 5. **BLE 플러그인 옵션** (`app.json`의 `neverForLocation`).
 
@@ -112,7 +112,7 @@ LLM에 보여주는 기본 도구는 10개 안팎으로 유지한다. 작은 모
 
 ## 다음 단계 (순서대로)
 
-1. APK 빌드 성공 → S22 Ultra에 설치 → 위 확인 항목과 도구 호출 실험
+1. APK 빌드 성공 → S26+에 설치 → 위 확인 항목과 도구 호출 실험
 2. 즉시형 측정 명령 추가(소음, 조도), 센서 고유 화면
 3. 폰 기능: 연락처와 별칭, 전화(항상 확인), 메일·문자 작성 창 열기, 일정, 선택지로 되묻기(`clarify`)
 4. 카메라: 온디바이스 보정, OCR·번역, 주차 위치
