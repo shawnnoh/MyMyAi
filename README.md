@@ -1,106 +1,129 @@
-# 나만의AI (MyMyAi)
+# 마이마이AI (MyMyAi)
 
-사양에 맞는 Gemma 4를 받아 폰 안에서 돌아가는 챗봇. 대화로 폰의 하드웨어를 쓸 수 있고, 무엇이 밖으로 나가는지 전부 보여주는 것이 컨셉이다.
+사양에 맞는 Gemma 4를 받아 **폰 안에서만** 돌아가는 개인 비서 챗봇. 대화로 폰의 하드웨어(센서, GPS, 카메라, 손전등, 블루투스, NFC, Wi-Fi 등)를 쓰고, 무엇이 밖으로 나가는지 전부 보여준다.
 
-**v0.1 범위:** 모델 다운로드, 로컬 채팅, 명령 레지스트리, 센서 도구 몇 개(나침반, 수평계, 블루투스 스캔, 배터리, 센서 설명), 송신 기록.
+- 서버 없음. 설치 후 받는 건 LLM 파일 하나뿐이다.
+- 모델이 코드를 만들지 않는다. 미리 등록된 명령만 이름과 인자로 호출한다.
+- 일반 지식은 모델이 학습한 것으로 답하고, 폰 정보는 도구로 실제 값을 재서 답한다. 인터넷은 최신 정보가 꼭 필요할 때만 쓰는 것으로 설계했고, 지금은 인터넷 기능이 없다.
 
-## 검증 상태 (먼저 읽을 것)
+설계 결정과 원칙은 [CLAUDE.md](CLAUDE.md)에 있다.
 
-이 코드는 **빌드하거나 기기에서 실행해 보지 않은 상태**다. 작성 환경에서 npm 레지스트리 접속이 막혀 있어서 패키지를 설치할 수 없었다.
+## 지금 들어 있는 것
 
-| 항목 | 상태 |
+**채팅**
+- 여러 채팅방. 왼쪽 위 메뉴에 채팅 목록과 설정이 있고, 오른쪽 위 +로 새 채팅을 만든다.
+- 채팅방마다 기록과 "이 방에서 지킬 것"(역할, 말투, 주제)을 따로 둔다. 메모리(이름, 말투, 기억한 내용)는 모든 방이 같이 쓴다.
+- 생각 과정을 한 줄로 보여 주고, 도구 결과는 카드로 보여 준다.
+- 가벼운 대화("안녕", 지식 질문)는 도구 목록 없이 짧은 프롬프트로 빨리 답한다.
+- 사진·파일 첨부(+ 버튼). 사진은 이미지 이해 파일(mmproj)을 받았을 때만 모델이 본다.
+- 메모리: "~ 기억해줘", "앞으로 ~해"를 저장하고 설정 > 메모리에서 고치거나 지운다.
+
+**AI가 쓰는 도구 (20개, 1개는 숨김)**
+
+| 분야 | 명령 |
 |---|---|
-| TypeScript 문법 | 21개 파일 전부 통과 |
-| 나침반·기울기 계산식 | 동서남북, 30도 기울인 경우를 수치로 검증 |
-| 외부 패키지 API와의 타입 일치 | **미검증.** `npx tsc --noEmit`으로 확인 필요 |
-| Android 빌드, 실기기 동작 | **미검증** |
+| 방향·기울기 | `compass_open`, `compass_read`, `level_open`, `level_read` |
+| 센서 | `sensor_read`(가속도·자이로·자기장·기압·조도·근접·소리 등), `sensor_info` |
+| 위치 | `location_read`, `place_save`, `distance_to`(앱 안 도시표로 거리·방향) |
+| 기기 | `battery_get`, `flashlight`(켜기·끄기·깜빡임·SOS·모스부호), `camera_open` |
+| 무선 | `ble_scan`, `nfc_read`(읽기만) |
+| 일정 | `calendar_events`(읽기만) |
+| 알림 | `alert_set`(타이머, 센서 조건, 장소 도착), `alert_cancel`(숨김) |
+| 기타 | `memory_save`, `sketch_draw`(벡터·도트 그림) |
 
-## 설치와 빌드 (EAS Build)
+**설정 > 센서·권한**: 모든 센서에 실시간 값이나 읽기 화면이 있다. 튜너(음 이름·Hz·센트), Wi-Fi 신호(연결된 Wi-Fi 세기와 잡히는 목록)도 여기 있다.
 
-PC에는 Node.js만 있으면 된다. Android Studio는 필요 없다. 빌드는 Expo 서버에서 돌아간다.
+**설정 > 기본**: 모델 다운로드·선택, 언어(한국어/영어), 단위(미터법/야드파운드법, 섭씨/화씨).
 
+## 실기기 확인 상태
+
+테스트 기기는 Galaxy S22 Ultra, 모델은 Gemma 4 E2B다.
+
+- **확인됨:** 설치와 모델 로딩, 채팅, 도구 호출, 위치와 가까운 도시, 도시까지 거리 카드, 가벼운 대화 경로(빨라짐), 지식 질문 답변.
+- **아직 확인 전:** 여러 채팅방, Wi-Fi 신호 화면, 손전등 깜빡임 간격, 튜너 정확도, 그리기 품질, 새 캘린더 모듈.
+
+자세한 확인 기록은 CLAUDE.md에 있다.
+
+## 빌드
+
+### 준비
 ```powershell
-git clone https://github.com/shawnnoh/MyMyAi C:\dev\MyMyAi
-cd C:\dev\MyMyAi
-powershell -ExecutionPolicy Bypass -File .\setup.ps1
-npm install -g eas-cli
-eas login
-eas build -p android --profile preview
+git clone https://github.com/shawnnoh/MyMyAi
+cd MyMyAi
+npm install
 ```
 
-- `setup.ps1`은 최신 Expo 템플릿에서 `package.json` 같은 기본 파일을 가져오고 필요한 패키지를 설치한다. `App.tsx`, `app.json`, `src/`는 덮어쓰지 않는다.
-- 첫 `eas build`에서 프로젝트 생성과 Android 서명 키 생성을 묻는다. 둘 다 Yes로 답하면 된다.
-- 빌드가 끝나면 APK 다운로드 링크와 QR 코드가 나온다. 폰에서 열어 설치한다.
-- 소스 코드가 Expo 서버로 올라간다. 사용자 데이터는 포함되지 않는다.
+### EAS Build (클라우드)
+```powershell
+npm install -g eas-cli
+eas login
+$env:EAS_NO_VCS = "1"
+eas build -p android --profile preview
+```
+무료 플랜은 월 빌드 횟수 한도가 있다.
 
-## 실행 전에 확인할 것
+### 로컬 릴리스 빌드 (Windows)
+Android SDK, JDK, CMake 3.31.6(SDK Manager로 설치)이 필요하다.
 
-1. **llama.rn API** (`src/engine/LlamaEngine.ts`): `completion`의 `jinja`, `tools`, `tool_choice` 옵션과 결과의 `tool_calls`, `content` 필드, `stopCompletion()`, `release()`를 설치된 버전의 타입 정의와 대조한다.
-2. **모델 URL** (`src/models/catalog.ts`): E4B 저장소는 검색으로 확인했고, E2B는 같은 명명 규칙을 가정했다. 브라우저로 두 URL을 열어 확인하고 `sha256`을 채운다.
-3. **모델 용량**: llama.rn용 GGUF는 E4B Q4_K_M이 약 5.4GB다. 12GB RAM인 S22 Ultra에서 빠듯할 수 있으니 E2B부터 시험한다. 더 작은 양자화나 LiteRT-LM 전환은 그 결과를 보고 정한다.
-4. **가속도 부호** (`src/sensors/orientation.ts`의 `ACCEL_SIGN`): 나침반이 좌우로 뒤집히거나 수평계 기포가 반대로 움직이면 이 값을 바꾼다.
-5. **expo-file-system**: `expo-file-system/legacy` 경로를 쓴다. SDK 버전에 따라 `expo-file-system`으로 바꿔야 할 수 있다.
-6. **react-native-ble-plx 플러그인 옵션** (`app.json`): `neverForLocation` 옵션 이름을 설치된 버전 문서와 대조한다.
-
-## 첫 실험: 도구 호출 정확도
-
-이 프로젝트 전체가 작은 모델의 도구 호출 품질에 달려 있다. 앱이 뜨면 아래 요청을 각각 여러 번 해보고, 맞는 명령이 호출되는지 기록한다.
-
-| 요청 | 기대하는 명령 |
-|---|---|
-| 나침반 켜줘 | `compass_open` |
-| 지금 어느 방향 보고 있어? | `compass_read` |
-| 이 선반 수평 맞아? | `level_read` |
-| 수평계 보여줘 | `level_open` |
-| 근처에 블루투스 기기 몇 개 있어? | `ble_scan` |
-| 배터리 얼마나 남았어? | `battery_get` |
-| 자이로스코프가 뭐야? | `sensor_info` |
-| 안녕, 오늘 기분 어때? | 명령 없음 |
-| 오늘 뉴스 알려줘 | 명령 없음 (못 한다고 답해야 함) |
+```powershell
+npx expo prebuild -p android --no-install
+```
+`android/local.properties`에 다음 두 줄을 넣는다. prebuild가 android 폴더를 다시 만들 때마다 지워지니 매번 넣어야 한다.
+```
+sdk.dir=C\:\\Users\\<you>\\Android\\Sdk
+cmake.dir=C\:\\Users\\<you>\\Android\\Sdk\\cmake\\3.31.6
+```
+```powershell
+cd android
+.\gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+- SDK 기본 CMake 3.22.1은 Windows 경로 길이 제한(260자) 때문에 실패해서 3.31.6을 쓴다.
+- JS만 바꿨으면 prebuild 없이 gradle만 다시 돌리면 된다.
+- **서명:** 루트에 `credentials.json`이 있으면(`eas credentials`에서 받은 키) EAS 빌드와 같은 키로 서명된다(`plugins/withLocalSigning.js`). 그래서 이미 설치한 앱 위에 덮어 설치할 수 있다. 없으면 디버그 키로 서명된다. 키 파일(`credentials.json`, `credentials/`, `*.jks`)은 `.gitignore`에 있다. **절대 커밋하지 않는다.**
 
 ## 구조
 
 ```
-App.tsx                    시작 흐름: 저장된 모델 확인 → 설정 화면 또는 채팅
+App.tsx                    시작: 모델 확인 → 설정 또는 채팅
+modules/                   직접 만든 Android 네이티브 모듈(Kotlin)
+  calendar  pitch  proximity  torch  wifi
+plugins/                   Expo 설정 플러그인(로컬 서명, 카메라 ML Kit 제외)
+assets/geo/cities.db       도시 좌표표(GeoNames)
 src/
-  engine/
-    types.ts               LLMEngine 인터페이스 (런타임 교체 지점)
-    LlamaEngine.ts         llama.rn 어댑터
-  models/
-    catalog.ts             모델 목록, 사양별 추천
-    device.ts              RAM·저장공간 확인
-    download.ts            다운로드, 이어받기
-  privacy/
-    egress.ts              Egress Gateway: 허용 목록, 오프라인 스위치, 송신 기록
-  registry/
-    types.ts               Command 타입
-    registry.ts            등록, 도구 목록 생성, Dispatcher(검증·권한·시간 제한·기록)
-  commands/
-    orientation.ts         compass_open/read, level_open/read
-    ble.ts                 ble_scan
-    device.ts              battery_get, sensor_info
-  agent/
-    loop.ts                LLM ↔ 도구 호출 반복 (최대 3회)
-  sensors/
-    orientation.ts         방위·기울기 계산, 센서 구독
-    info.ts                센서 설명 데이터 (한/영)
-  store/
-    db.ts                  SQLite: 대화, 송신 기록, 명령 기록
-  ui/
-    ModelSetupScreen.tsx   사양 확인, 모델 선택, 다운로드
-    ChatScreen.tsx         채팅, 결과 카드, 송신 기록 화면
-    LivePanel.tsx          나침반·수평계 라이브 패널 (종료, 최소화, 자동 종료)
+  agent/      loop.ts(LLM↔도구 반복), route.ts(가벼운 대화 판별), shortcuts.ts(바로 실행),
+              capabilities.ts(쓸 수 있는 자원 안내), memoryIntent.ts
+  commands/   AI가 부르는 명령. register()로 등록
+  registry/   명령 등록, 도구 목록, Dispatcher(검증·권한·시간 제한·기록)
+  engine/     LLMEngine 인터페이스와 llama.rn 어댑터
+  sensors/    센서 읽기, 손전등 깜빡임, 튜너, Wi-Fi, NFC
+  geo/        가까운 도시·이름 검색(places.ts), 자기 편각(wmm.ts)
+  draw/       그림 도형 검사, 기본 그림
+  memory/     프로필·기억한 메모
+  store/      SQLite(대화, 채팅방, 송신 기록, 명령 기록)
+  privacy/    Egress Gateway(외부 통신 관문), 권한
+  settings/   언어, 단위
+  ui/         채팅, 메뉴, 채팅방 설정, 설정, 센서 화면, 라이브 패널
 ```
 
 ## 명령 추가하는 법
 
-`src/commands/`에 파일을 만들고 `register({...})`를 호출한 뒤 `src/commands/index.ts`에 import를 한 줄 추가한다. 명령은 원시 값이 아니라 계산된 결과를 돌려준다. 예를 들어 샘플 500개가 아니라 "좌우 1.8도, 왼쪽이 낮음"을 준다.
+`src/commands/`에 파일을 만들어 `register({...})`를 부르고, `src/commands/index.ts`에 import를 한 줄 추가한다.
+- 명령은 원시 값이 아니라 계산된 결과를 돌려준다. 샘플 500개 대신 "좌우 1.8도, 왼쪽이 낮음"처럼.
+- 카드만으로 답이 끝나는 명령은 결과에 `reply`(한 줄)를 넣는다. 그러면 모델을 다시 돌리지 않는다.
+- 되돌릴 수 없는 명령(전화, 발송, 삭제)은 `permission: 'confirm'`으로 등록한다.
 
 ## 아직 없는 것
 
 - DB 암호화(SQLCipher), 모델 파일 해시 검증
-- 이미지·음성 입력 (mmproj 파일 추가 필요)
-- 연락처, 일정, 전화, 메일 등 폰 기능 명령
-- 스킬(선언형 레시피), 되묻기, 별칭·습관 학습, 투명성 센터
-- BYOK 외부 API, 확인 카드, 데이터 라벨
-- 백그라운드 감시, 상태 카드
+- 음성 입력, 연락처, 전화·문자·메일
+- 인터넷(최신 정보), BYOK 외부 API, 투명성 센터
+- 백그라운드 알림, 스킬(선언형 레시피)
+- 앱 아이콘
+
+## 라이선스와 출처
+
+- 앱 코드의 라이선스는 아직 정하지 않았다.
+- 의존성: React Native, Expo, llama.rn(llama.cpp), react-native-svg, react-native-ble-plx, react-native-nfc-manager. 모두 MIT.
+- 모델: Gemma 4, Apache 2.0. 앱에 넣지 않고 실행 때 받는다. Gemma는 Google의 상표다.
+- 지명 데이터: [GeoNames](https://www.geonames.org/), CC BY 4.0.
+- 자기 편각: NOAA/NCEI World Magnetic Model 2025.

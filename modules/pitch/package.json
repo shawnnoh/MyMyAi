@@ -1,0 +1,6 @@
+{
+  "name": "mymy-pitch",
+  "version": "1.0.0",
+  "private": true,
+  "description": "마이크 소리의 음 높이(Hz) 계산. 튜너 화면용. 녹음 파일을 만들지 않고 메모리에서 계산만 한다"
+}

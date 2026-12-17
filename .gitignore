@@ -6,3 +6,13 @@ ios/
 *.log
 .DS_Store
 _base/
+
+# EAS 서명 키(eas credentials로 받은 것). 저장소·EAS 업로드에 넣지 않는다
+credentials.json
+credentials/
+*.jks
+
+# 로컬 네이티브 모듈 빌드 산출물, 빌드 QR·APK
+modules/*/android/build/
+eas-build-qr.png
+*.apk

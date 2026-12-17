@@ -6,7 +6,7 @@ import * as SQLite from 'expo-sqlite';
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
-function db() {
+export function db() {
   if (!dbPromise) {
     dbPromise = (async () => {
       const d = await SQLite.openDatabaseAsync('mymyai.db');
@@ -23,6 +23,13 @@ function db() {
           created_at INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation, id);
+        CREATE TABLE IF NOT EXISTS chats (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          instructions TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS egress_log (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           at INTEGER NOT NULL,
@@ -41,6 +48,18 @@ function db() {
           sensors TEXT NOT NULL
         );
       `);
+      // 답 행에 그 답을 만들 때 오간 도구 호출·결과(JSON)를 붙인다. 채팅방을 다시 열어도 모델이 도구 쓰던 흐름을 본다
+      const cols = await d.getAllAsync<{ name: string }>('PRAGMA table_info(messages)');
+      if (!cols.some((c) => c.name === 'tools')) await d.execAsync('ALTER TABLE messages ADD COLUMN tools TEXT');
+      // 여러 채팅 이전의 대화(conversation='main')를 첫 채팅방으로 만든다
+      const any = await d.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM chats');
+      if (!any?.n) {
+        const old = await d.getFirstAsync<{ n: number; last: number | null }>("SELECT COUNT(*) AS n, MAX(created_at) AS last FROM messages WHERE conversation = 'main'");
+        if (old?.n) {
+          const now = Date.now();
+          await d.runAsync('INSERT INTO chats (id, title, instructions, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', ['main', '첫 대화', '', now, old.last ?? now]);
+        }
+      }
       return d;
     })();
   }
@@ -58,21 +77,25 @@ export async function kvSet(k: string, v: string) {
 
 export interface StoredMessage {
   id: number;
-  role: 'user' | 'assistant';
+  role: 'user' | 'assistant' | 'note'; // note: 답 밑의 작은 안내(예: "…를 기억했어요")
   content: string;
   card: string | null;
+  tools: string | null; // 답 행: 그 답을 만들 때 오간 도구 메시지(JSON 배열). 예전 행은 null
 }
 
-export async function saveMessage(m: { conversation: string; role: 'user' | 'assistant'; content: string; card?: unknown; engine?: string }) {
-  await (await db()).runAsync(
-    'INSERT INTO messages (conversation, role, content, card, engine, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-    [m.conversation, m.role, m.content, m.card ? JSON.stringify(m.card) : null, m.engine ?? null, Date.now()],
+export async function saveMessage(m: { conversation: string; role: 'user' | 'assistant' | 'note'; content: string; card?: unknown; engine?: string; tools?: unknown[] }) {
+  const d = await db();
+  const now = Date.now();
+  await d.runAsync(
+    'INSERT INTO messages (conversation, role, content, card, engine, created_at, tools) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [m.conversation, m.role, m.content, m.card ? JSON.stringify(m.card) : null, m.engine ?? null, now, m.tools ? JSON.stringify(m.tools) : null],
   );
+  await d.runAsync('UPDATE chats SET updated_at = ? WHERE id = ?', [now, m.conversation]);
 }
 
 export async function loadMessages(conversation: string): Promise<StoredMessage[]> {
   return (await db()).getAllAsync<StoredMessage>(
-    'SELECT id, role, content, card FROM messages WHERE conversation = ? ORDER BY id',
+    'SELECT id, role, content, card, tools FROM messages WHERE conversation = ? ORDER BY id',
     [conversation],
   );
 }

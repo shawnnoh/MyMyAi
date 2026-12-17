@@ -1,14 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import './src/commands'; // 명령 등록
 import { LlamaEngine } from './src/engine/LlamaEngine';
 import { MODEL_CATALOG, type ModelEntry } from './src/models/catalog';
-import { isDownloaded, modelPath } from './src/models/download';
+import { isDownloaded, isVisionDownloaded, modelPath, visionPath } from './src/models/download';
+import { loadSensorPolicy } from './src/registry/sensorPolicy';
+import { loadMemory } from './src/memory/memory';
+import { loadUnits } from './src/settings/units';
+import { loadLang } from './src/settings/language';
 import { kvGet, kvSet } from './src/store/db';
 import { ChatScreen } from './src/ui/ChatScreen';
 import { ModelSetupScreen } from './src/ui/ModelSetupScreen';
 import { C } from './src/ui/theme';
+import { L, useLang } from './src/i18n';
 
 type Phase =
   | { name: 'boot' }
@@ -18,6 +24,7 @@ type Phase =
   | { name: 'error'; message: string };
 
 export default function App() {
+  useLang();
   const engine = useRef(new LlamaEngine()).current;
   const [phase, setPhase] = useState<Phase>({ name: 'boot' });
 
@@ -25,6 +32,8 @@ export default function App() {
     setPhase({ name: 'loading', model });
     try {
       await engine.load(path);
+      // 이미지 이해 파일을 받아 두었으면 붙인다. 실패해도 글 대화는 된다
+      if (await isVisionDownloaded(model)) await engine.loadVision(visionPath(model)!);
       await kvSet('activeModel', model.id);
       setPhase({ name: 'chat', model });
     } catch (e) {
@@ -34,6 +43,10 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
+      await loadSensorPolicy(); // 사용자가 꺼둔 센서는 도구 목록에서 뺀다
+      await loadUnits(); // 설정 > 기본 > 단위
+      await loadLang(); // 설정 > 기본 > 언어
+      await loadMemory(); // 대화할 때 깔아둘 메모리(이름, 말투, 기억한 내용)
       const id = await kvGet('activeModel');
       const model = MODEL_CATALOG.find((m) => m.id === id);
       if (model && (await isDownloaded(model))) await loadModel(model, modelPath(model));
@@ -45,32 +58,33 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Android는 화면이 상태 표시줄·내비게이션 바 아래까지 그려진다(edge-to-edge).
+  // 각 화면은 useSafeAreaInsets로 그 높이만큼 여백을 둔다.
   return (
-    <View style={s.root}>
-      <StatusBar style="light" />
-      {phase.name === 'boot' && <Splash text="시작하는 중…" />}
-      {phase.name === 'loading' && <Splash text={`${phase.model.name} 불러오는 중… 처음에는 시간이 조금 걸려요.`} />}
-      {phase.name === 'setup' && <ModelSetupScreen onReady={loadModel} />}
-      {phase.name === 'chat' && (
-        <ChatScreen
-          engine={engine}
-          model={phase.model}
-          onChangeModel={async () => {
-            await engine.unload();
-            setPhase({ name: 'setup' });
-          }}
-        />
-      )}
-      {phase.name === 'error' && (
-        <View style={s.center}>
-          <Text style={s.errorTitle}>모델을 불러오지 못했어요</Text>
-          <Text style={s.sub}>{phase.message}</Text>
-          <Text style={s.link} onPress={() => setPhase({ name: 'setup' })}>
-            모델 다시 고르기
-          </Text>
-        </View>
-      )}
-    </View>
+    <SafeAreaProvider>
+      <View style={s.root}>
+        <StatusBar style="light" />
+        {phase.name === 'boot' && <Splash text={L('시작하는 중…', 'Starting…')} />}
+        {phase.name === 'loading' && <Splash text={L(`${phase.model.name} 불러오는 중… 처음에는 시간이 조금 걸려요.`, `Loading ${phase.model.name}… The first time takes a little while.`)} />}
+        {phase.name === 'setup' && <ModelSetupScreen onReady={loadModel} />}
+        {phase.name === 'chat' && (
+          <ChatScreen
+            engine={engine}
+            model={phase.model}
+            onSelectModel={(m, path) => void loadModel(m, path)}
+          />
+        )}
+        {phase.name === 'error' && (
+          <View style={s.center}>
+            <Text style={s.errorTitle}>{L('모델을 불러오지 못했어요', "Couldn't load the model")}</Text>
+            <Text style={s.sub}>{phase.message}</Text>
+            <Text style={s.link} onPress={() => setPhase({ name: 'setup' })}>
+              {L('모델 다시 고르기', 'Choose a model again')}
+            </Text>
+          </View>
+        )}
+      </View>
+    </SafeAreaProvider>
   );
 }
 

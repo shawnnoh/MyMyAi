@@ -1,0 +1,6 @@
+{
+  "name": "mymy-proximity",
+  "version": "1.0.0",
+  "private": true,
+  "description": "근접 센서(TYPE_PROXIMITY) 읽기. expo-sensors에 없어서 직접 만든 로컬 모듈"
+}

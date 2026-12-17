@@ -1,0 +1,6 @@
+{
+  "name": "mymy-calendar",
+  "version": "1.0.0",
+  "private": true,
+  "description": "캘린더 일정 직접 읽기(표시 여부와 상관없이 겹치는 일정 전부 + 캘린더별 동기화 상태). 읽기만"
+}
