@@ -2,3 +2,13 @@
 import './orientation';
 import './ble';
 import './device';
+import './sensors';
+import './calendar';
+import './alerts';
+import './memory';
+import './location';
+import './nfc';
+import './camera';
+import './flashlight';
+import './draw';
+import './geo';

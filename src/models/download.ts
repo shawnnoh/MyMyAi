@@ -1,3 +1,4 @@
+import { L } from '../i18n';
 import * as FileSystem from 'expo-file-system/legacy';
 import { assertAllowed, recordEgress } from '../privacy/egress';
 import type { ModelEntry } from './catalog';
@@ -13,6 +14,30 @@ export async function isDownloaded(m: ModelEntry) {
   return info.exists && (info.size ?? 0) > 100 * 1024 * 1024;
 }
 
+// 이미지 이해 파일(mmproj)
+export function visionPath(m: ModelEntry) {
+  return m.vision ? `${MODEL_DIR}${m.vision.fileName}` : null;
+}
+
+export async function isVisionDownloaded(m: ModelEntry) {
+  const p = visionPath(m);
+  if (!p) return false;
+  const info = await FileSystem.getInfoAsync(p);
+  return info.exists && (info.size ?? 0) > 50 * 1024 * 1024;
+}
+
+export function downloadVision(m: ModelEntry, onProgress: (got: number, total: number) => void): DownloadHandle {
+  if (!m.vision) throw new Error(L('이 모델은 이미지 이해 파일이 없어요.', 'This model has no image understanding file.'));
+  return downloadFile({ url: m.vision.url, target: visionPath(m)!, name: `${m.name} ${L('이미지 이해 파일', 'image understanding file')}` }, onProgress);
+}
+
+export async function deleteVision(m: ModelEntry) {
+  const p = visionPath(m);
+  if (!p) return;
+  await FileSystem.deleteAsync(p, { idempotent: true });
+  await FileSystem.deleteAsync(`${p}.resume`, { idempotent: true });
+}
+
 export interface DownloadHandle {
   promise: Promise<string>;
   pause: () => Promise<void>;
@@ -23,8 +48,15 @@ export function downloadModel(
   m: ModelEntry,
   onProgress: (receivedBytes: number, totalBytes: number) => void,
 ): DownloadHandle {
+  return downloadFile({ url: m.url, target: modelPath(m), name: m.name }, onProgress);
+}
+
+function downloadFile(
+  m: { url: string; target: string; name: string },
+  onProgress: (receivedBytes: number, totalBytes: number) => void,
+): DownloadHandle {
   const host = assertAllowed(m.url, 'model_download');
-  const target = modelPath(m);
+  const target = m.target;
   const resumeFile = `${target}.resume`;
   let task: FileSystem.DownloadResumable | null = null;
 
@@ -45,10 +77,10 @@ export function downloadModel(
       result = await task.downloadAsync();
     }
 
-    if (!result) throw new Error('다운로드가 일시정지됐어요.');
+    if (!result) throw new Error(L('다운로드가 일시정지됐어요.', 'The download was paused.'));
     if (result.status < 200 || result.status >= 300) {
       await FileSystem.deleteAsync(target, { idempotent: true });
-      throw new Error(`다운로드 실패 (HTTP ${result.status})`);
+      throw new Error(L(`다운로드 실패 (HTTP ${result.status})`, `Download failed (HTTP ${result.status})`));
     }
     await FileSystem.deleteAsync(resumeFile, { idempotent: true });
     // TODO: m.sha256이 있으면 해시 검증. 수 GB 파일이라 네이티브 쪽에서 스트리밍으로 계산해야 한다.
@@ -56,7 +88,7 @@ export function downloadModel(
     await recordEgress({
       host,
       purpose: 'model_download',
-      description: `모델 다운로드: ${m.name}`,
+      description: L(`모델 다운로드: ${m.name}`, `Model download: ${m.name}`),
       bytesOut: 0,
       containsPersonal: false,
     });

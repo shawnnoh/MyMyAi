@@ -1,3 +1,4 @@
+import { L } from '../i18n';
 import { logEgress } from '../store/db';
 
 // Egress Gateway: 앱 코드가 외부로 나가는 유일한 문.
@@ -9,7 +10,7 @@ import { logEgress } from '../store/db';
 export type EgressPurpose = 'model_download' | 'byok_api' | 'search';
 
 const ALLOWLIST: Record<EgressPurpose, string[]> = {
-  // Hugging Face는 실제 파일을 CDN 호스트로 리다이렉트한다. 리다이렉트 대상은 여기서 검사하지 못한다.
+  // Hugging Face는 실제 파일을 CDN 호스트(*.cdn.hf.co)로 리다이렉트한다. 리다이렉트 대상은 여기서 검사하지 못한다.
   model_download: ['huggingface.co'],
   byok_api: [], // BYOK 단계에서 사용자가 켠 제공사만 추가
   search: [],
@@ -27,10 +28,10 @@ export function isOffline() {
 export class EgressBlocked extends Error {}
 
 export function assertAllowed(url: string, purpose: EgressPurpose) {
-  if (offline) throw new EgressBlocked('오프라인 스위치가 켜져 있어서 외부 통신을 막았어요.');
+  if (offline) throw new EgressBlocked(L('오프라인 스위치가 켜져 있어서 외부 통신을 막았어요.', 'Offline mode is on, so outside connections are blocked.'));
   const host = new URL(url).hostname;
   const ok = ALLOWLIST[purpose].some((h) => host === h || host.endsWith(`.${h}`));
-  if (!ok) throw new EgressBlocked(`허용 목록에 없는 주소예요: ${host}`);
+  if (!ok) throw new EgressBlocked(L(`허용 목록에 없는 주소예요: ${host}`, `This address is not on the allowlist: ${host}`));
   return host;
 }
 

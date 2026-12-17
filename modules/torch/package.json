@@ -1,0 +1,6 @@
+{
+  "name": "mymy-torch",
+  "version": "1.0.0",
+  "private": true,
+  "description": "손전등(카메라 플래시) 켜고 끄기. 카메라 권한 없이 CameraManager.setTorchMode만 쓴다"
+}

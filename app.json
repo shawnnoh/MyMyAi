@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "나만의AI",
+    "name": "마이마이AI",
     "slug": "mymyai",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -16,7 +16,14 @@
     },
     "android": {
       "package": "com.mymyai.app",
-      "allowBackup": false
+      "allowBackup": false,
+      "permissions": [
+        "android.permission.BLUETOOTH",
+        "android.permission.BLUETOOTH_ADMIN",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.VIBRATE",
+        "android.permission.CAMERA"
+      ]
     },
     "plugins": [
       "llama.rn",
@@ -27,7 +34,62 @@
           "isBackgroundEnabled": false,
           "neverForLocation": true
         }
-      ]
-    ]
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "오늘 일정 같은 질문에 답하려고 캘린더를 읽어요. 일정은 기기 밖으로 나가지 않아요."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "대화에 사진을 첨부하려고 카메라를 써요. 찍은 사진은 폰 밖으로 나가지 않아요.",
+          "photosPermission": "대화에 사진을 첨부하려고 사진을 읽어요. 사진은 폰 밖으로 나가지 않아요.",
+          "microphonePermission": "대화에 첨부할 사진을 찍을 때 쓰지 않아요. 소리 크기 측정은 마이크 권한을 따로 써요."
+        }
+      ],
+      "expo-document-picker",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "대화에 사진을 첨부하려고 카메라를 써요. 찍은 사진은 폰 밖으로 나가지 않아요.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
+        }
+      ],
+      "./plugins/withCameraNoMlkit",
+      "./plugins/withLocalSigning",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "주변 소리 크기를 재거나 \"아기 울면 알려줘\" 같은 알림에 써요. 녹음은 저장하지 않고 밖으로 보내지 않아요.",
+          "recordAudioAndroid": true,
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "react-native-nfc-manager",
+        {
+          "nfcPermission": "NFC 태그 내용을 읽는 데 써요.",
+          "includeNdefEntitlement": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "현재 위치, 저장한 장소까지 거리·방향, 도착 알림에 써요. 좌표는 폰 밖으로 보내지 않아요.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      "expo-localization"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "727a3212-462f-42de-995b-e3854f6333d5"
+      }
+    }
   }
 }

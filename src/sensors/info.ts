@@ -11,6 +11,7 @@ export interface SensorInfo {
   uses: string[];
   confusedWith?: string;
   derived?: boolean; // 실제 부품이 아니라 여러 센서 값을 합쳐 계산한 값
+  en?: { summary: string; unit: string; analogy: string; uses: string[]; confusedWith?: string }; // 영어 화면용
 }
 
 export const SENSOR_INFO: SensorInfo[] = [
@@ -23,6 +24,7 @@ export const SENSOR_INFO: SensorInfo[] = [
     analogy: '가만히 두면 중력만 느껴서 약 1g(9.8m/s²)가 나와.',
     uses: ['수평계', '운동 횟수 세기', '세탁 완료 감지'],
     confusedWith: '자이로스코프는 "돌고 있는 속도"를, 가속도계는 "기울어진 정도와 움직임"을 재.',
+    en: { summary: "Measures the phone's movement, tilt and shocks", unit: "m/s² or g", analogy: "At rest it feels only gravity, about 1g (9.8m/s²).", uses: ["Level", "Counting reps", "Washer-done detection"], confusedWith: "The gyroscope measures how fast it spins; the accelerometer measures tilt and movement." },
   },
   {
     key: 'gyroscope',
@@ -33,6 +35,7 @@ export const SENSOR_INFO: SensorInfo[] = [
     analogy: '팽이가 도는 속도를 느끼는 감각. 가만히 두면 0에 가까워.',
     uses: ['기울여서 조종하기', '회전 속도 측정'],
     confusedWith: '가속도계는 기울어진 정도를, 자이로는 회전 속도를 재.',
+    en: { summary: "Measures how fast the phone rotates", unit: "°/s", analogy: "Like sensing how fast a top spins. Near 0 at rest.", uses: ["Tilt to steer", "Rotation speed"], confusedWith: "The accelerometer measures tilt; the gyroscope measures rotation speed." },
   },
   {
     key: 'magnetometer',
@@ -42,6 +45,7 @@ export const SENSOR_INFO: SensorInfo[] = [
     unit: 'µT',
     analogy: '지구 자기장은 보통 25~65µT야. 자석이나 철 가까이에서는 값이 크게 튀어.',
     uses: ['나침반', '금속·자석 탐지'],
+    en: { summary: "Measures magnetic field strength and direction. How a compass works", unit: "µT", analogy: "Earth's field is usually 25–65µT. Near magnets or iron the value jumps.", uses: ["Compass", "Metal/magnet detection"] },
   },
   {
     key: 'barometer',
@@ -51,6 +55,7 @@ export const SENSOR_INFO: SensorInfo[] = [
     unit: 'hPa',
     analogy: '해수면 평균이 1013hPa야. 한 층 올라가면 약 0.4hPa 낮아져.',
     uses: ['층수·고도', '기압 추세'],
+    en: { summary: "Measures air pressure. Shows changes in height", unit: "hPa", analogy: "Sea-level average is 1013hPa. One floor up is about 0.4hPa lower.", uses: ["Floor/altitude", "Pressure trend"] },
   },
   {
     key: 'light',
@@ -60,6 +65,7 @@ export const SENSOR_INFO: SensorInfo[] = [
     unit: 'lux',
     analogy: '책 읽기 좋은 밝기는 300~500lux, 한낮 햇빛은 수만 lux야.',
     uses: ['조명 진단'],
+    en: { summary: "Measures how bright it is around the phone", unit: "lux", analogy: "Good reading light is 300–500 lux; midday sun is tens of thousands.", uses: ["Lighting check"] },
   },
   {
     key: 'proximity',
@@ -69,6 +75,7 @@ export const SENSOR_INFO: SensorInfo[] = [
     unit: '가까움/멂',
     analogy: '통화할 때 귀를 대면 화면이 꺼지는 게 이 센서 덕분이야.',
     uses: ['손 흔들어 멈추기', '주머니 감지'],
+    en: { summary: "Detects whether something is close to the screen", unit: "near/far", analogy: "It's why the screen turns off when you hold the phone to your ear.", uses: ["Wave to stop", "Pocket detection"] },
   },
   {
     key: 'rotation_vector',
@@ -79,6 +86,7 @@ export const SENSOR_INFO: SensorInfo[] = [
     analogy: '가속도계, 자이로, 지자기 값을 합쳐서 계산한 값이야.',
     uses: ['나침반', '자세 표시'],
     derived: true,
+    en: { summary: "The phone's 3D orientation", unit: "heading·pitch·roll", analogy: "Calculated by combining the accelerometer, gyroscope and magnetometer.", uses: ["Compass", "Orientation display"] },
   },
   {
     key: 'gnss',
@@ -88,6 +96,7 @@ export const SENSOR_INFO: SensorInfo[] = [
     unit: '위도·경도',
     analogy: '실내나 지하에서는 신호가 약해서 정확도가 크게 떨어져.',
     uses: ['주차 위치', '여기 오면 알려줘', '속도계'],
+    en: { summary: "Receiver that gets position, speed and altitude from satellites", unit: "lat·lon", analogy: "Indoors or underground the signal is weak and accuracy drops a lot.", uses: ["Parking spot", "Tell me when I get here", "Speedometer"] },
   },
   {
     key: 'microphone',
@@ -97,6 +106,7 @@ export const SENSOR_INFO: SensorInfo[] = [
     unit: 'dB, Hz',
     analogy: '조용한 방이 약 30dB, 대화가 약 60dB야.',
     uses: ['소음 측정', '튜너', '소리 감지'],
+    en: { summary: "Measures loudness and pitch of sound", unit: "dB, Hz", analogy: "A quiet room is about 30dB; conversation about 60dB.", uses: ["Noise meter", "Tuner", "Sound detection"] },
   },
   {
     key: 'bluetooth_le',
@@ -106,6 +116,7 @@ export const SENSOR_INFO: SensorInfo[] = [
     unit: 'dBm',
     analogy: '신호 세기는 음수로 나와. -50이면 아주 가깝고 -90이면 멀어.',
     uses: ['주변 기기 찾기', 'ESP32 제어', '분실 경고'],
+    en: { summary: "Wireless link to nearby devices; also measures signal strength", unit: "dBm", analogy: "Signal strength is negative: -50 is very close, -90 is far.", uses: ["Find nearby devices", "ESP32 control", "Left-behind alert"] },
   },
   {
     key: 'nfc',
@@ -115,6 +126,7 @@ export const SENSOR_INFO: SensorInfo[] = [
     unit: '없음',
     analogy: '교통카드를 찍는 것과 같은 원리야.',
     uses: ['태그 자동화'],
+    en: { summary: "Reads and writes tags from a few cm away", unit: "none", analogy: "Same idea as tapping a transit card.", uses: ["Tag automation"] },
   },
 ];
 
@@ -127,4 +139,17 @@ export function findSensorInfo(query: string): SensorInfo | undefined {
       s.nameKo.replace(/\s/g, '').includes(q) ||
       q.includes(s.nameKo.replace(/\s/g, '')),
   );
+}
+
+// 화면 언어에 맞는 설명. 영어 문구가 없으면 한국어 그대로
+export function localInfo(info: SensorInfo, en: boolean) {
+  const e = en ? info.en : undefined;
+  return {
+    name: en ? info.nameEn : info.nameKo,
+    summary: e?.summary ?? info.summary,
+    unit: e?.unit ?? info.unit,
+    analogy: e?.analogy ?? info.analogy,
+    uses: e?.uses ?? info.uses,
+    confusedWith: e ? e.confusedWith : info.confusedWith,
+  };
 }
