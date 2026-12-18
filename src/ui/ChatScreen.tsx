@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  BackHandler,
   FlatList,
   Image,
   Keyboard,
@@ -27,7 +28,10 @@ import { LivePanel } from './LivePanel';
 import { SettingsScreen, type SettingsTab } from './SettingsScreen';
 import { ThinkingView, type ThinkingStep } from './ThinkingView';
 import { WatchBar } from './WatchBar';
-import { onWatchFired } from '../watch/watches';
+import { cancelAllWatches, onWatchFired } from '../watch/watches';
+import { stopBlink } from '../sensors/blink';
+import { setTorch } from '../sensors/torch';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import {
   attachmentSummary,
   clearPending,
@@ -134,6 +138,9 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
   const contentHeight = useRef(0);
   // 사용자가 맨 아래를 보고 있을 때만 새 내용에 맞춰 따라 내려간다(위로 올려 읽는 중이면 건드리지 않음)
   const atBottom = useRef(true);
+  // 보낸 직후에는 맨 아래로 끝까지 내려간다. 위로 올려 둔 상태에서 보내면 내리는 도중의 스크롤 알림이
+  // atBottom을 다시 false로 돌려 중간에 멈췄다. 맨 아래에 닿거나 사용자가 직접 끌 때까지 이 표시를 유지한다.
+  const forceBottom = useRef(false);
   // 맨 아래로 붙인다. 목록 맨 아래(생각 줄·흘러나오는 답)는 크기 변화 알림보다 늦게 자리를 잡아서,
   // 바로 한 번만 내리면 그 줄이 반쯤 가려진 채로 멈췄다. 다음 프레임과 잠시 뒤에 한 번씩 더 내린다.
   const followTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -162,6 +169,33 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
   };
 
   const refreshChats = async () => setChats(await listChats());
+
+  // 완전 종료: 알림·깜빡임·손전등을 멈추고 모델을 메모리에서 내린 뒤 앱을 닫는다.
+  // 대화는 이미 DB에 저장돼 있어서 다시 켜면 그대로 이어진다.
+  const quitApp = () => {
+    Alert.alert(
+      L('앱을 종료할까요?', 'Quit the app?'),
+      L('모델을 메모리에서 내리고 대기 중인 알림도 꺼져요.', 'The model is unloaded and pending alerts stop.'),
+      [
+        { text: L('취소', 'Cancel'), style: 'cancel' },
+        {
+          text: L('종료', 'Quit'),
+          style: 'destructive',
+          onPress: async () => {
+            setDrawerOpen(false);
+            try { cancelAllWatches(); } catch {}
+            try { stopBlink(); } catch {}
+            try { setTorch(false); } catch {}
+            try { await engine.unload(); } catch {}
+            // 네이티브 모듈이 없으면(예전 빌드) 화면만 닫는다
+            const exiter = requireOptionalNativeModule<{ exit(): boolean }>('MyMyAppExit');
+            if (exiter) exiter.exit();
+            else BackHandler.exitApp();
+          },
+        },
+      ],
+    );
+  };
 
   // 채팅방을 연다: 화면 목록과 모델에게 넘길 기록을 그 방의 것으로 바꾼다
   const openChat = async (c: Chat) => {
@@ -293,9 +327,11 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
     setAttachments([]);
     setMenuOpen(false);
     atBottom.current = true; // 보내면 새 대화를 따라 내려간다
+    forceBottom.current = true;
     setBusy(true);
     setStreaming('');
     push({ key: nextKey(), kind: 'user', text, attachments: files });
+    followEnd(true);
     // DB와 대화 기록에는 파일 내용 없이 이름만 남긴다
     const stored = [text, attachmentSummary(files)].filter(Boolean).join('\n');
     const cid = convId();
@@ -448,9 +484,6 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
           <Text style={s.headerTitle} numberOfLines={1}>
             {chat?.title ?? L('마이마이AI', 'MyMyAI')}
           </Text>
-          <Text style={s.headerSub} numberOfLines={1}>
-            {chat?.instructions ? `⚑ ${chat.instructions}` : `${model.name} · ${L('기기 안에서 실행', 'Runs on device')}`}
-          </Text>
         </Pressable>
         <Pressable onPress={newChat} hitSlop={12} style={[s.iconBtn, busy && { opacity: 0.35 }]} disabled={busy}>
           <Text style={s.newChatText}>+</Text>
@@ -466,7 +499,12 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
         onScroll={(e) => {
           const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
           scrollY.current = contentOffset.y;
-          atBottom.current = contentSize.height - (contentOffset.y + layoutMeasurement.height) < 80;
+          const near = contentSize.height - (contentOffset.y + layoutMeasurement.height) < 80;
+          if (near) forceBottom.current = false;
+          atBottom.current = near || forceBottom.current;
+        }}
+        onScrollBeginDrag={() => {
+          forceBottom.current = false; // 사용자가 직접 끌면 따라 내리기를 멈춘다
         }}
         scrollEventThrottle={32}
         keyboardShouldPersistTaps="handled"
@@ -622,10 +660,7 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
           setDrawerOpen(false);
           setSettings(tab);
         }}
-        onEgress={async () => {
-          setDrawerOpen(false);
-          setEgress(await listEgress());
-        }}
+        onQuit={Platform.OS === 'android' ? quitApp : undefined}
       />
 
       <ChatSettings chat={editing} onClose={() => setEditing(null)} onSave={(t, i) => void saveChat(t, i)} onClear={() => void clearChat()} onDelete={() => void removeChat()} />
@@ -694,7 +729,6 @@ const s = StyleSheet.create({
     borderBottomColor: C.border,
   },
   headerTitle: { color: C.text, fontSize: 18, fontWeight: '700' },
-  headerSub: { color: C.good, fontSize: 12, marginTop: 2 },
   headerMid: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
   iconBtn: { width: 40, height: 36, alignItems: 'center', justifyContent: 'center' },
   newChatText: { color: C.text, fontSize: 30, lineHeight: 32, fontWeight: '300' },

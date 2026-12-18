@@ -1,0 +1,6 @@
+{
+  "name": "mymy-appexit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "앱 완전 종료. 작업 목록에서 지우고 프로세스를 끝낸다"
+}

@@ -6,7 +6,7 @@ import type { SettingsTab } from './SettingsScreen';
 import { L, useLang } from '../i18n';
 import { C } from './theme';
 
-// 왼쪽 메뉴: 새 채팅, 채팅 목록, 설정(기본·센서·권한·메모리), 송신 기록
+// 왼쪽 메뉴: 새 채팅, 채팅 목록, 설정(기본·센서·권한·메모리), 완전 종료
 
 interface Props {
   visible: boolean;
@@ -19,7 +19,7 @@ interface Props {
   onNew: () => void;
   onChatMenu: (chat: Chat) => void; // 길게 누르면 채팅방 설정
   onSettings: (tab: SettingsTab) => void;
-  onEgress: () => void;
+  onQuit?: () => void; // 완전 종료(모델을 내리고 앱을 닫음). iOS는 앱이 스스로 끄는 것을 금지해서 넘기지 않는다
 }
 
 function when(ts: number) {
@@ -37,8 +37,15 @@ export function ChatDrawer(p: Props) {
       <View style={s.wrap}>
         <View style={[s.panel, { paddingTop: insets.top + 14, paddingBottom: insets.bottom + 10 }]}>
           <View style={s.brand}>
-            <Text style={s.brandTitle}>{L('마이마이AI', 'MyMyAI')}</Text>
-            <Text style={s.brandSub}>{p.modelName} · {L('기기 안에서 실행', 'Runs on device')}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={s.brandTitle}>{L('마이마이AI', 'MyMyAI')}</Text>
+              <Text style={s.brandSub}>{p.modelName} · {L('기기 안에서 실행', 'Runs on device')}</Text>
+            </View>
+            {p.onQuit ? (
+              <Pressable style={s.quit} onPress={p.onQuit} hitSlop={8}>
+                <Text style={s.quitText}>{L('종료', 'Quit')}</Text>
+              </Pressable>
+            ) : null}
           </View>
 
           <Pressable style={[s.newBtn, p.busy && s.dim]} disabled={p.busy} onPress={p.onNew}>
@@ -82,7 +89,7 @@ export function ChatDrawer(p: Props) {
             <Text style={s.section}>{L('설정', 'Settings')}</Text>
             {(
               [
-                ['model', L('기본 (모델·언어·단위)', 'General (model, language, units)')],
+                ['model', L('기본', 'General')],
                 ['sensors', L('센서·권한', 'Sensors & permissions')],
                 ['memory', L('메모리', 'Memory')],
               ] as [SettingsTab, string][]
@@ -91,9 +98,6 @@ export function ChatDrawer(p: Props) {
                 <Text style={s.itemText}>{label}</Text>
               </Pressable>
             ))}
-            <Pressable style={s.item} onPress={p.onEgress}>
-              <Text style={s.itemText}>{L('송신 기록', 'Sent log')}</Text>
-            </Pressable>
           </View>
         </View>
         <Pressable style={s.backdrop} onPress={p.onClose} />
@@ -117,7 +121,9 @@ const s = StyleSheet.create({
   wrap: { flex: 1, flexDirection: 'row' },
   panel: { width: '82%', maxWidth: 340, backgroundColor: C.surface, paddingHorizontal: 14, borderRightWidth: 1, borderRightColor: C.border },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
-  brand: { paddingHorizontal: 4, marginBottom: 14 },
+  brand: { paddingHorizontal: 4, marginBottom: 14, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  quit: { borderWidth: 1, borderColor: C.border, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
+  quitText: { color: C.bad, fontSize: 13, fontWeight: '700' },
   brandTitle: { color: C.text, fontSize: 20, fontWeight: '700' },
   brandSub: { color: C.good, fontSize: 12, marginTop: 2 },
   newBtn: { backgroundColor: C.accent, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },

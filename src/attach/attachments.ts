@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { L } from '../i18n';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -118,7 +119,8 @@ export async function recoverPending(): Promise<{ pick: PendingPick; attachments
   }
   if (Date.now() - pick.at > 30 * 60_000) return null; // 오래된 표시는 무시
   let attachments: Attachment[] = [];
-  if (pick.kind === 'photos') {
+  // 선택기로 넘어가며 앱이 꺼지는 문제와 결과 되찾기는 Android에만 있다
+  if (pick.kind === 'photos' && Platform.OS === 'android') {
     const r = await ImagePicker.getPendingResultAsync();
     if (r && 'assets' in r && !r.canceled && r.assets) {
       attachments = await Promise.all(r.assets.slice(0, MAX_ATTACHMENTS).map(fromImageAsset));

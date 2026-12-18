@@ -23,7 +23,7 @@ register<Args>({
     required: [],
   },
   permission: 'auto',
-  platforms: ['android'],
+  platforms: ['android', 'ios'],
   sensors: ['flashlight'],
   run: async ({ state = 'toggle', count, interval_ms, text }) => {
     try {

@@ -44,6 +44,41 @@
 
 자세한 확인 기록은 CLAUDE.md에 있다.
 
+## Android / iOS 비교
+
+Android가 주 플랫폼이다. **iOS는 코드로만 대응해 두었고 빌드·실행해 본 적이 없다.** iOS 칸은 라이브러리 지원 여부와 OS 제약으로 판단한 예상이다.
+
+| 기능 | Android | iOS | 비고 |
+|---|---|---|---|
+| 모델 실행 (llama.rn) | ✅ 확인됨 | ⚠️ 예상 | iOS는 Metal GPU. 큰 메모리 권한(`increased-memory-limit`) 필요, RAM 6GB 기기는 빠듯함 |
+| 사진 이해 (mmproj) | ✅ | ⚠️ 예상 | |
+| 채팅·여러 채팅방·메모리 | ✅ | ⚠️ 예상 | |
+| 모델 다운로드 | ✅ | ⚠️ 예상 | iOS는 앱을 백그라운드로 보내면 멈출 수 있음 |
+| 가속도·자이로·지자기·자세 | ✅ | ⚠️ 예상 | iOS는 가속도 부호가 반대(코드에서 처리) |
+| 나침반·수평계 | ✅ | ⚠️ 예상 | |
+| 기압계 | ✅ | ⚠️ 예상 | |
+| 걸음 수 | ✅ | ⚠️ 예상 | iOS는 동작·피트니스 권한 |
+| 조도 센서 | ✅ | ❌ | iOS는 앱이 읽을 수 없음. 밝기 알림은 거절 |
+| 근접 센서 | ✅ 로컬 모듈 | ❌ | iOS는 켜면 화면이 꺼져서 넣지 않음 |
+| GPS·거리·가까운 도시·편각 | ✅ 확인됨 | ⚠️ 예상 | |
+| 마이크 소리 크기 | ✅ | ⚠️ 예상 | |
+| 튜너 | ✅ 로컬 모듈 (Kotlin) | ⚠️ Swift 작성, 컴파일 안 해 봄 | AVAudioEngine + YIN |
+| 손전등·깜빡임·SOS·모스 | ✅ 로컬 모듈 (Kotlin) | ⚠️ Swift 작성, 컴파일 안 해 봄 | AVCaptureDevice torch |
+| 카메라·사진·파일 첨부 | ✅ | ⚠️ 예상 | 선택기 다녀온 뒤 사진 되찾기는 Android만 |
+| BLE 스캔 | ✅ | ⚠️ 예상 | |
+| NFC 읽기 | ✅ | ❌ (꺼 둠) | iOS는 NFC 권한 + 유료 개발자 계정 필요 |
+| Wi-Fi 신호·주변 목록 | ✅ 로컬 모듈 | ❌ | iOS는 스캔·신호 세기를 앱에 주지 않음 |
+| 캘린더 읽기 | ✅ 로컬 모듈 (Instances) | ⚠️ 예상 | iOS는 expo-calendar로 읽음 |
+| 배터리 | ✅ | ⚠️ 예상 | |
+| 그리기 | ✅ | ⚠️ 예상 | |
+| 진동 알림 | ✅ 패턴 | ⚠️ 단순 진동 | iOS는 진동 길이·패턴 제어 불가 |
+| 알림(되면 알려줘) | ✅ 앱이 떠 있을 때 | ⚠️ 예상, 앱이 떠 있을 때 | |
+| 완전 종료 버튼 | ✅ 로컬 모듈 | ❌ 숨김 | 애플이 앱 스스로 종료를 금지 |
+| 내 이름 추정(기기 이름) | ✅ | ❌ | iOS 16부터 기기 이름이 "iPhone"으로만 나옴 |
+| 빌드 | Windows 로컬 / EAS | Mac 또는 EAS iOS 빌드 | iOS는 Apple 개발자 계정(연 $99) 필요 |
+
+✅ 구현됨("확인됨"이 붙은 것만 실기기에서 확인, 나머지 확인 상태는 위 목록 참고) · ⚠️ 될 것으로 예상하지만 확인 안 됨 · ❌ 안 됨
+
 ## 빌드
 
 ### 준비
@@ -122,8 +157,8 @@ src/
 
 ## 라이선스와 출처
 
-- 앱 코드의 라이선스는 아직 정하지 않았다.
-- 의존성: React Native, Expo, llama.rn(llama.cpp), react-native-svg, react-native-ble-plx, react-native-nfc-manager. 모두 MIT.
+- 앱 코드: [Apache License 2.0](LICENSE). 가져다 쓰거나 고쳐서 배포할 때는 LICENSE와 [NOTICE](NOTICE)를 함께 넣어야 한다(앱이면 정보·라이선스 화면 등). NOTICE에 원저작자와 저장소 주소가 있다.
+- 의존성: React Native, Expo, llama.rn(llama.cpp), react-native-svg, react-native-ble-plx, react-native-nfc-manager. 모두 MIT(react-native-ble-plx는 package.json은 MIT, LICENSE 파일은 Apache 2.0). 앱 안 설정 > 기본 > 정보·오픈소스 라이선스에 목록이 있다.
 - 모델: Gemma 4, Apache 2.0. 앱에 넣지 않고 실행 때 받는다. Gemma는 Google의 상표다.
 - 지명 데이터: [GeoNames](https://www.geonames.org/), CC BY 4.0.
 - 자기 편각: NOAA/NCEI World Magnetic Model 2025.

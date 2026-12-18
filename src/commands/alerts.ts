@@ -38,6 +38,16 @@ const METRIC_SENSOR: Record<Metric, string> = {
   distance_m: 'gnss',
 };
 
+// 있는지 미리 확인할 수 있는 하드웨어 센서
+const HW_SENSOR: Record<string, { isAvailableAsync: () => Promise<boolean> }> = {
+  light: LightSensor,
+  barometer: Barometer,
+  accelerometer: Accelerometer,
+  gyroscope: Gyroscope,
+  magnetometer: Magnetometer,
+  pedometer: Pedometer,
+};
+
 const METRIC_PAIRS: Record<Metric, { name: [string, string]; unit: [string, string] }> = {
   lux: { name: ['밝기', 'Brightness'], unit: [' lux', ' lux'] },
   pressure_hpa: { name: ['기압', 'Pressure'], unit: ['hPa', 'hPa'] },
@@ -315,6 +325,13 @@ register<AlertArgs>({
   sensorsFor: ({ kind, metric }) => sensorsOf(kind, metric) ?? [],
   run: async ({ kind, seconds, threshold, message, direction, metric, op, place }) => {
     let spec: Parameters<typeof addWatch>[0];
+    // 이 폰에 없는 센서면 바로 알린다(예: iPhone은 앱이 조도 센서를 읽을 수 없다)
+    for (const key of sensorsOf(kind, metric)) {
+      const hw = HW_SENSOR[key];
+      if (hw && !(await hw.isAvailableAsync().catch(() => false))) {
+        return { ok: false, error: L('이 폰에서는 그 센서를 쓸 수 없어서 알림을 걸 수 없어요.', "That sensor isn't available on this phone, so I can't set the alert.") };
+      }
+    }
     let start: Parameters<typeof addWatch>[1];
 
     switch (kind) {

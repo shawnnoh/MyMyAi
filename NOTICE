@@ -1,0 +1,30 @@
+MyMyAI (마이마이AI)
+Copyright 2026 Shawn (https://github.com/shawnnoh)
+https://github.com/shawnnoh/MyMyAi
+
+This product includes software developed as part of the MyMyAI project.
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+If you redistribute this software or a work derived from it, Section 4(d)
+of the License requires you to include a readable copy of this NOTICE
+(for example in an "About" or "Open source licenses" screen).
+
+---------------------------------------------------------------------------
+Third-party material bundled with this app
+
+- Place data in assets/geo/cities.db is derived from GeoNames
+  (https://www.geonames.org), licensed under CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/). The data was filtered
+  and re-indexed for this app.
+- src/geo/wmm.ts contains coefficients of the World Magnetic Model
+  (WMM2025) from NOAA NCEI, which is in the public domain in the United States.
+
+Not bundled (downloaded by the user at runtime)
+
+- Gemma 4 model weights (GGUF), from Google, distributed under the
+  Apache License, Version 2.0. They are downloaded from Hugging Face after
+  install and are not part of this repository.
+
+Open-source libraries used by the app (React Native, Expo, llama.rn and
+others) are under their own licenses, mostly MIT. See the in-app
+"Open source licenses" screen and each package's license file.

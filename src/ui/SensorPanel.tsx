@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { AppState, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import {
   Accelerometer,
   Barometer,
@@ -41,6 +41,7 @@ interface Item {
   check: () => Promise<Availability>;
   permission?: PermissionKind;
   live?: LiveSensorKey;
+  androidOnly?: boolean; // iOS에는 앱이 쓸 수 있는 방법이 없어서 목록에서 뺀다
 }
 
 const fromSensor = (s: { isAvailableAsync: () => Promise<boolean> }) => async (): Promise<Availability> => {
@@ -51,7 +52,7 @@ const fromSensor = (s: { isAvailableAsync: () => Promise<boolean> }) => async ()
   }
 };
 
-const ITEMS: Item[] = [
+const ALL_ITEMS: Item[] = [
   // 움직임
   { key: 'accelerometer', nameKo: '가속도계', nameEn: 'Accelerometer', group: 'motion', check: fromSensor(Accelerometer), live: 'accelerometer' },
   { key: 'gyroscope', nameKo: '자이로스코프', nameEn: 'Gyroscope', group: 'motion', check: fromSensor(Gyroscope), live: 'gyroscope' },
@@ -84,6 +85,7 @@ const ITEMS: Item[] = [
     group: 'other',
     permission: 'location',
     live: 'wifi',
+    androidOnly: true, // iOS는 주변 Wi-Fi 스캔·신호 세기를 앱에 주지 않는다
     check: async () => (!isWifiAvailable() ? 'no' : isWifiEnabled() ? 'yes' : 'off'),
   },
   { key: 'battery', nameKo: '배터리', nameEn: 'Battery', group: 'other', check: async () => 'yes', live: 'battery' },
@@ -93,7 +95,7 @@ const ITEMS: Item[] = [
   { key: 'microphone', nameKo: '마이크', nameEn: 'Microphone', subEn: 'Sound level only, no recording saved', subKo: '소리 크기만, 녹음 저장 안 함', group: 'other', permission: 'microphone', check: async () => 'yes', live: 'microphone' },
   { key: 'tuner', nameKo: '튜너(음 높이)', nameEn: 'Tuner', subEn: 'Note name, Hz and cents from the mic', subKo: '마이크로 음 이름·Hz·센트', group: 'other', permission: 'microphone', check: async () => (isPitchAvailable() ? 'yes' : 'no'), live: 'tuner' },
   { key: 'camera', nameKo: '카메라', nameEn: 'Camera', subEn: 'In-app camera, only when you shoot', subKo: '앱 안 카메라, 직접 찍을 때만', group: 'other', permission: 'camera', check: async () => 'yes', live: 'camera' },
-  { key: 'proximity', nameKo: '근접 센서', nameEn: 'Proximity', group: 'environment', check: async () => (isProximityAvailable() ? 'yes' : 'no'), live: 'proximity' },
+  { key: 'proximity', nameKo: '근접 센서', nameEn: 'Proximity', group: 'environment', check: async () => (isProximityAvailable() ? 'yes' : 'no'), live: 'proximity', androidOnly: true },
   {
     key: 'nfc',
     nameKo: 'NFC',
@@ -106,6 +108,7 @@ const ITEMS: Item[] = [
     },
   },
 ];
+const ITEMS = ALL_ITEMS.filter((h) => Platform.OS === 'android' || !h.androidOnly);
 
 // 화면 이름: 한국어는 nameKo + nameEn, 영어는 nameEn + subEn
 const itemName = (h: Item) => (isEn() ? h.nameEn : h.nameKo);

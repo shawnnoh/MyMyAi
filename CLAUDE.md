@@ -17,6 +17,8 @@
 
 - **지식 우선(2026-12-17 Shawn 결정):** 모델이 학습한 지식을 최대한 쓴다. 일반 지식 질문은 도구·인터넷 없이 모델이 바로 답한다. 인터넷은 최신 정보(오늘 뉴스·날씨·가격·영업시간 등)가 꼭 필요할 때만 쓰고, 그때도 원칙 2·3(BYOK, 승인, 기록)을 따른다. 지금은 인터넷 기능이 없어서 아는 데까지 답하고 "최신 정보는 확인 필요"를 붙인다. 실기기에서 "San Antonio는 어떤 도시인데"에 거절하던 것이 지식으로 답하게 된 것 확인(2026-12-17).
 
+- **라이선스(2026-12-17 Shawn 결정):** 앱 코드는 Apache 2.0(`LICENSE`), 출처 표시는 `NOTICE`(원저작자·저장소 주소, 묶인 데이터 출처). 앱 안 설정 > 기본 > 정보·오픈소스 라이선스(`GeneralPanel`의 `AboutCard`)에 같은 내용과 라이브러리 목록. 의존성을 추가하면 `LIBS` 목록도 고친다.
+
 ## 확정된 결정
 
 | 항목 | 결정 |
@@ -71,6 +73,9 @@ LLM에 보여주는 기본 도구는 10개 안팎으로 유지한다. 작은 모
   - 단위(`src/settings/units.ts`, kv `units.v1`): 길이 미터법/야드파운드법, 온도 섭씨/화씨. 기본은 폰 지역 설정(expo-localization `measurementSystem`·`temperatureUnit`, 네트워크 없음). 앱 안 계산·도구 인자·알림 저장은 항상 미터법이고 보여줄 때만 `distanceText`·`lengthText`·`speedText`로 바꾼다. 모델에게는 `unitsPrompt`로 말할 단위와 "인자는 미터로" 규칙을 준다. 온도 센서는 없어서 온도 단위는 AI 답에만 쓰인다.
   - 언어(`src/settings/language.ts`, kv `lang.v1`): 한국어/영어. 기본은 폰 언어가 한국어면 한국어, 아니면 영어(Shawn, 2026-12-16). AI 답 언어(시스템 프롬프트)와 화면 문구 모두 반영. 번역은 `src/i18n.ts`의 `L('한국어', 'English')`를 문구 옆에 쓰고, 화면 최상위에서 `useLang()`으로 다시 그린다. 모듈 최상단 상수에 L을 쓰면 시작 언어로 굳으니 함수·getter·[ko,en] 쌍으로 둔다. LLM만 읽는 문구(도구 설명, 시스템 프롬프트, data의 note)는 한국어 그대로. 바로 실행은 여전히 한국어 문장만 알아듣는다. 앱 아이콘 아래 이름(app.json)은 한국어 그대로.
 - **여러 채팅방(2026-12-17, 실기기 확인 전):** `chats` 표(`src/store/chats.ts`: id, title, instructions)와 `messages.conversation = 방 id`. 예전 대화('main')는 첫 실행 때 "첫 대화" 방이 된다. 화면 왼쪽 위 메뉴(`src/ui/ChatDrawer.tsx`)에 새 채팅·채팅 목록(길게 누르면 방 설정)·설정(기본/센서·권한/메모리)·송신 기록, 오른쪽 위 +는 새 채팅(지금 방이 비어 있으면 새로 안 만듦), 가운데 방 이름을 누르면 방 설정(`src/ui/ChatSettings.tsx`: 이름, 이 방에서 지킬 지시, 대화 지우기, 방 삭제, 둘 다 확인 받음). 방 지시는 `runTurn`의 `chatInstructions`로 두 경로 시스템 프롬프트에 "[이 채팅방 설정]"으로 들어가고 메모리 말투·규칙보다 우선한다. 메모리는 모든 방이 같이 쓴다. 첫 메시지로 방 이름을 정한다. 답을 만드는 중에는 방을 못 바꾼다. 바로 실행 답의 말투(`applyTone`)는 여전히 메모리 말투를 따른다.
+- **메뉴 정리(2026-12-17 Shawn, 실기기 확인 전):** 채팅 제목 아래 줄(모델 이름·방 지시)을 뺐다. 왼쪽 메뉴의 "송신 기록" 항목을 뺐다(기록 자체는 egress가 계속 남기고, 화면 코드도 남아 있어 투명성 센터를 만들 때 다시 연결한다). "기본 (모델·언어·단위)"는 "기본"으로. 앱 이름 오른쪽에 완전 종료 버튼: 확인 후 알림·깜빡임·손전등을 끄고 모델을 내린 뒤 로컬 모듈 `modules/appexit`(`MyMyAppExit`)로 최근 앱에서 지우고 프로세스를 끝낸다. `BackHandler.exitApp`은 프로세스와 JS 상태가 남아서 쓰지 않는다(모듈이 없을 때만 대신 씀).
+- **보낼 때 맨 아래로:** 위로 올려 둔 채 보내도 맨 아래까지 내려간다(`forceBottom`, 사용자가 직접 끌면 멈춤).
+- **iOS 대응(2026-12-17, 코드만. Mac이 없어 iOS 빌드·Swift 컴파일 안 해 봄):** 손전등·튜너는 Swift 모듈을 추가했다(`modules/torch/ios`, `modules/pitch/ios`, AVCaptureDevice torch / AVAudioEngine+YIN). `expo-modules-autolinking resolve --platform apple`에서 잡히는 것까지만 확인. 나머지 로컬 모듈(calendar, wifi, proximity, appexit)은 Android 전용: 캘린더는 iOS에서 expo-calendar 경로로, Wi-Fi·근접은 설정 목록에서 빠지고(`androidOnly`), 완전 종료 버튼은 iOS에서 숨긴다(애플이 앱 스스로 종료를 금지). iOS는 앱이 조도 센서를 못 읽으므로 `alert_set`이 센서가 없으면 바로 거절한다. `app.json`에 메모리 한도 늘리기 권한(`increased-memory-limit`, `extended-virtual-addressing`)을 넣었다. Apple 개발자 계정의 App ID에서 이 기능을 켜야 빌드가 통과한다. NFC는 iOS에서 꺼 둔 상태(`includeNdefEntitlement: false`). iOS 빌드는 EAS iOS 빌드나 Mac + Apple 개발자 계정이 필요.
 - **대화 기록:** 답 행에 그 답을 만들 때 오간 도구 메시지를 `messages.tools`(JSON)로 저장하고, 방을 열면 tools가 있는 답만 질문과 짝지어 모델 기록으로 되살린다. tools가 없는 예전 행은 화면에만 보이고 모델에게는 넘기지 않는다(글만 있으면 모델이 도구 없이 말로만 답하는 버릇을 배운다).
 - **같은 도구 되풀이 막기:** 실기기에서 "여기가 어디야"에 `location_read`를 라운드마다 다시 불러 같은 위치 카드가 쌓였다(2026-12-17). 한 턴 안에서 같은 이름+인자 호출은 다시 실행하지 않고 "이미 결과 있음"을 돌려준 뒤 다음 라운드는 도구 없이 답하게 한다. `location_read`에도 빠른 답(`reply`)을 붙였다.
 

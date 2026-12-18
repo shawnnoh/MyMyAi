@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- 연결 정보와 스캔 결과 읽기(일반 권한). SSID와 주변 목록은 위치 권한도 필요하다 -->
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+  <!-- 주변 Wi-Fi 다시 스캔 요청(일반 권한) -->
+  <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+</manifest>

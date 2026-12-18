@@ -12,6 +12,10 @@
       "infoPlist": {
         "NSBluetoothAlwaysUsageDescription": "주변 블루투스 기기를 찾고 연결하는 데 사용해요. 스캔 결과는 기기 밖으로 나가지 않아요.",
         "NSMotionUsageDescription": "나침반과 수평계 같은 센서 도구에 사용해요."
+      },
+      "entitlements": {
+        "com.apple.developer.kernel.increased-memory-limit": true,
+        "com.apple.developer.kernel.extended-virtual-addressing": true
       }
     },
     "android": {
