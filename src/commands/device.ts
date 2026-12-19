@@ -5,7 +5,7 @@ import { findSensorInfo, localInfo, SENSOR_INFO } from '../sensors/info';
 
 register({
   name: 'battery_get',
-  description: '배터리 잔량과 충전 상태를 알려준다. 예: "배터리 얼마나 남았어?"',
+  description: 'Reports battery level and charging state. Example: "how much battery is left?"',
   parameters: { type: 'object', properties: {}, required: [] },
   permission: 'auto',
   platforms: ['android', 'ios'],
@@ -31,11 +31,11 @@ register({
 register<{ sensor: string }>({
   name: 'sensor_info',
   description:
-    '센서가 무엇이고 어디에 쓰이는지 설명 자료를 가져온다. 예: "자이로스코프가 뭐야?", "지자기 센서 설명해 줘"',
+    'Gets reference text on what a sensor is and what it is used for. Examples: "what is a gyroscope?", "explain the magnetometer"',
   parameters: {
     type: 'object',
     properties: {
-      sensor: { type: 'string', description: '센서 이름(한글 또는 영어). 예: 자이로스코프, accelerometer' },
+      sensor: { type: 'string', description: 'Sensor name in English or Korean. Example: gyroscope, accelerometer' },
     },
     required: ['sensor'],
   },

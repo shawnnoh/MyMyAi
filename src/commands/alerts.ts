@@ -297,25 +297,25 @@ interface AlertArgs {
 register<AlertArgs>({
   name: 'alert_set',
   description:
-    '시간이 지나거나 센서 값이 조건에 맞으면 진동으로 알려준다. "~되면 알려줘"는 전부 이 도구로 처리한다. ' +
-    'kind: timer(seconds초 뒤), dark(어두워지면), bright(밝아지면), moved(폰이 움직이면), battery_below(배터리 threshold% 이하), battery_full(충전 완료), ' +
-    'heading(폰 위쪽이 direction 방향을 가리키면. direction은 북/북동/동/남동/남/남서/서/북서 또는 각도), ' +
-    'sensor(metric 값이 op 방향으로 threshold를 넘으면. metric: lux 밝기, pressure_hpa 기압, altitude_change_m 지금보다 높이 변화(m, 내려가면 음수), tilt_deg 바닥에서 기울어진 각도, rotation_dps 회전 속도, magnetic_ut 자기장(자석 가까이 오면 100 이상), steps 지금부터 걸음 수, ' +
-    'sound_db 소리 크기(조용한 방 30~40, 대화 60, 아기 울음·알람 70 이상), proximity 화면 위쪽 가림(주머니에 넣음/덮음=above 0.5, 꺼냄=below 0.5), ' +
-    'speed_kmh GPS 속도, distance_m 저장한 장소(place)까지 거리(도착=below 100, 멀어짐=above). ' +
-    '정확한 기준을 모르면 위 참고값으로 정해. ' +
-    '예: "아기 울면 알려줘"→sensor sound_db above 70, "주머니에서 꺼내면 알려줘"→sensor proximity below 0.5, "집 근처 오면 알려줘"→sensor distance_m below 200 place 집, "3초 뒤 알려줘"→timer, "북쪽 가리키면 알려줘"→heading 북, "30도 넘게 기울면 알려줘"→sensor tilt_deg above 30, "100걸음 걸으면 알려줘"→sensor steps above 100, "10m 올라가면 알려줘"→sensor altitude_change_m above 10',
+    'Vibrates to alert the user after a time passes or when a sensor value meets a condition (reliable only while the app is on screen). Use this for every "tell me when ..." request. ' +
+    'kind: timer (after seconds), dark (gets dark), bright (gets bright), moved (phone is moved), battery_below (battery at or below threshold %), battery_full (charging complete), ' +
+    'heading (top of the phone points to direction; direction is N/NE/E/SE/S/SW/W/NW or degrees), ' +
+    'sensor (metric crosses threshold in the op direction; metric: lux brightness, pressure_hpa air pressure, altitude_change_m height change from now (m, negative when going down), tilt_deg tilt from flat, rotation_dps rotation speed, magnetic_ut magnetic field (100+ near a magnet), steps steps from now, ' +
+    'sound_db loudness (quiet room 30-40, talking 60, baby crying or alarm 70+), proximity top of screen covered (put in pocket or covered = above 0.5, taken out = below 0.5), ' +
+    'speed_kmh GPS speed, distance_m distance to a saved place (arrive = below 100, leave = above)). ' +
+    'If the exact threshold is unclear, use the reference values above. ' +
+    'Examples: "tell me when the baby cries" -> sensor sound_db above 70, "when I take it out of my pocket" -> sensor proximity below 0.5, "when I get near home" -> sensor distance_m below 200 place 집, "alert me in 3 seconds" -> timer, "when it points north" -> heading N, "if it tilts more than 30 degrees" -> sensor tilt_deg above 30, "after 100 steps" -> sensor steps above 100, "when I go up 10 m" -> sensor altitude_change_m above 10',
   parameters: {
     type: 'object',
     properties: {
-      kind: { type: 'string', enum: KINDS, description: '알림 종류' },
-      seconds: { type: 'number', minimum: 1, maximum: 86400, description: 'timer일 때 몇 초 뒤' },
-      threshold: { type: 'number', minimum: -100000, maximum: 100000, description: 'dark/bright는 lux, battery_below는 %, sensor는 기준값, heading은 허용 오차(도, 기본 10)' },
-      direction: { type: 'string', description: 'heading일 때 방향. 북/북동/동/남동/남/남서/서/북서 또는 0~359 각도' },
-      metric: { type: 'string', enum: METRICS, description: 'sensor일 때 지켜볼 값' },
-      op: { type: 'string', enum: ['above', 'below'], description: 'sensor일 때 기준 이상(above)인지 이하(below)인지. 기본 above' },
-      place: { type: 'string', description: 'distance_m일 때 place_save로 저장한 장소 이름' },
-      message: { type: 'string', description: '알릴 때 보여줄 짧은 문구(선택)' },
+      kind: { type: 'string', enum: KINDS, description: 'Alert type' },
+      seconds: { type: 'number', minimum: 1, maximum: 86400, description: 'For timer: delay converted to seconds (3 min -> 180, 1 hour -> 3600)' },
+      threshold: { type: 'number', minimum: -100000, maximum: 100000, description: 'lux for dark/bright, % for battery_below, the limit for sensor, allowed error in degrees for heading (default 10)' },
+      direction: { type: 'string', description: 'For heading: N/NE/E/SE/S/SW/W/NW or 0-359 degrees' },
+      metric: { type: 'string', enum: METRICS, description: 'For sensor: the value to watch' },
+      op: { type: 'string', enum: ['above', 'below'], description: 'For sensor: above or below the threshold. Default above' },
+      place: { type: 'string', description: 'For distance_m: a place name saved with place_save' },
+      message: { type: 'string', description: 'Short text to show when alerting (optional)' },
     },
     required: ['kind'],
   },
@@ -459,7 +459,7 @@ register<AlertArgs>({
 // 모델에게는 보여주지 않는다(도구 수를 줄이려고). "알림 취소해" 같은 확실한 요청을 바로 실행할 때만 쓴다.
 register({
   name: 'alert_cancel',
-  description: '걸어둔 알림을 모두 취소한다.',
+  description: 'Cancels all pending alerts.',
   parameters: { type: 'object', properties: {}, required: [] },
   permission: 'auto',
   platforms: ['android', 'ios'],

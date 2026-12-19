@@ -12,6 +12,7 @@ interface Props {
   onClose: () => void;
   onSave: (title: string, instructions: string) => void;
   onClear: () => void;
+  onClearSummary: () => void;
   onDelete: () => void;
 }
 
@@ -21,7 +22,7 @@ const examples = () => [
   L('캠핑 준비 얘기만 하는 방이야', 'This chat is only about camping prep'),
 ];
 
-export function ChatSettings({ chat, onClose, onSave, onClear, onDelete }: Props) {
+export function ChatSettings({ chat, onClose, onSave, onClear, onClearSummary, onDelete }: Props) {
   useLang();
   const insets = useSafeAreaInsets();
   const [title, setTitle] = useState('');
@@ -78,6 +79,23 @@ export function ChatSettings({ chat, onClose, onSave, onClear, onDelete }: Props
             <Text style={s.saveText}>{L('저장', 'Save')}</Text>
           </Pressable>
 
+          <Text style={s.label}>{L('지난 대화 요약 (세션 메모리)', 'Earlier conversation summary (session memory)')}</Text>
+          <View style={s.summaryBox}>
+            <Text style={chat?.summary ? s.summaryText : s.note}>
+              {chat?.summary ||
+                L('아직 없어요. 대화가 길어지면 오래된 부분을 AI가 요약해서 여기에 모아 둬요.', 'Nothing yet. When the chat gets long, the AI summarizes older parts here.')}
+            </Text>
+          </View>
+          <Text style={s.note}>
+            {L('AI에게는 최근 대화와 이 요약만 넘어가요. 요약은 폰 안에서 만들고 밖으로 보내지 않아요. 이 방에서만 써요.',
+              'The AI only gets recent messages plus this summary. It is made on the phone and never sent out. Used in this chat only.')}
+          </Text>
+          {chat?.summary ? (
+            <Pressable style={s.dangerBtn} onPress={() => confirm(L('요약을 지울까요? 이미 요약된 옛 대화는 AI가 더 이상 기억하지 못해요. 대화 내용은 화면에 남아요.', 'Delete the summary? The AI will no longer remember the older, already-summarized messages. The messages stay on screen.'), L('지우기', 'Delete'), onClearSummary)}>
+              <Text style={s.dangerText}>{L('요약 지우기', 'Delete summary')}</Text>
+            </Pressable>
+          ) : null}
+
           <View style={s.danger}>
             <Pressable style={s.dangerBtn} onPress={() => confirm(L('이 방의 대화 내용을 모두 지울까요? 방과 설정은 남아요. 되돌릴 수 없어요.', 'Delete all messages in this chat? The chat and its settings stay. This cannot be undone.'), L('지우기', 'Clear'), onClear)}>
               <Text style={s.dangerText}>{L('대화 내용 지우기', 'Clear messages')}</Text>
@@ -105,6 +123,8 @@ const s = StyleSheet.create({
   chip: { borderWidth: 1, borderColor: C.border, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6 },
   chipText: { color: C.sub, fontSize: 12 },
   note: { color: C.sub, fontSize: 12, lineHeight: 18 },
+  summaryBox: { backgroundColor: C.surface, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: C.border },
+  summaryText: { color: C.text, fontSize: 14, lineHeight: 20 },
   save: { backgroundColor: C.accent, borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginTop: 8 },
   saveText: { color: '#fff', fontSize: 16, fontWeight: '700' },
   danger: { marginTop: 24, gap: 10, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 16 },

@@ -51,6 +51,10 @@ export function db() {
       // 답 행에 그 답을 만들 때 오간 도구 호출·결과(JSON)를 붙인다. 채팅방을 다시 열어도 모델이 도구 쓰던 흐름을 본다
       const cols = await d.getAllAsync<{ name: string }>('PRAGMA table_info(messages)');
       if (!cols.some((c) => c.name === 'tools')) await d.execAsync('ALTER TABLE messages ADD COLUMN tools TEXT');
+      // 방마다 밀려난 옛 대화의 요약(세션 메모리)과, 그 요약에 들어간 마지막 메시지 행 id
+      const chatCols = await d.getAllAsync<{ name: string }>('PRAGMA table_info(chats)');
+      if (!chatCols.some((c) => c.name === 'summary')) await d.execAsync("ALTER TABLE chats ADD COLUMN summary TEXT NOT NULL DEFAULT ''");
+      if (!chatCols.some((c) => c.name === 'summary_until')) await d.execAsync('ALTER TABLE chats ADD COLUMN summary_until INTEGER NOT NULL DEFAULT 0');
       // 여러 채팅 이전의 대화(conversation='main')를 첫 채팅방으로 만든다
       const any = await d.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM chats');
       if (!any?.n) {
@@ -64,6 +68,17 @@ export function db() {
     })();
   }
   return dbPromise;
+}
+
+// 예전 빌드가 복사해 둔 지명표(약 6MB)를 지운다. 앱 안 지명표는 2026-12-18에 뺐다
+export async function removeOldGeoTable() {
+  for (const name of ['geo-cities-v2.db', 'geo-cities.db']) {
+    try {
+      await SQLite.deleteDatabaseAsync(name);
+    } catch {
+      // 없으면 그대로 둔다
+    }
+  }
 }
 
 export async function kvGet(k: string): Promise<string | null> {
@@ -83,14 +98,16 @@ export interface StoredMessage {
   tools: string | null; // 답 행: 그 답을 만들 때 오간 도구 메시지(JSON 배열). 예전 행은 null
 }
 
-export async function saveMessage(m: { conversation: string; role: 'user' | 'assistant' | 'note'; content: string; card?: unknown; engine?: string; tools?: unknown[] }) {
+// 저장한 행 id를 돌려준다(요약이 어디까지 덮는지 표시할 때 쓴다)
+export async function saveMessage(m: { conversation: string; role: 'user' | 'assistant' | 'note'; content: string; card?: unknown; engine?: string; tools?: unknown[] }): Promise<number> {
   const d = await db();
   const now = Date.now();
-  await d.runAsync(
+  const r = await d.runAsync(
     'INSERT INTO messages (conversation, role, content, card, engine, created_at, tools) VALUES (?, ?, ?, ?, ?, ?, ?)',
     [m.conversation, m.role, m.content, m.card ? JSON.stringify(m.card) : null, m.engine ?? null, now, m.tools ? JSON.stringify(m.tools) : null],
   );
   await d.runAsync('UPDATE chats SET updated_at = ? WHERE id = ?', [now, m.conversation]);
+  return r.lastInsertRowId;
 }
 
 export async function loadMessages(conversation: string): Promise<StoredMessage[]> {

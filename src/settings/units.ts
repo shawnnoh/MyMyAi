@@ -1,5 +1,6 @@
 import { getLocales } from 'expo-localization';
 import { kvGet, kvSet } from '../store/db';
+import { keyValues, prompt, setting } from '../config/config';
 
 // 단위 설정(설정 > 단위). 앱 안 계산과 도구 인자는 항상 미터법(m, km/h, °C)이고, 보여줄 때만 바꾼다.
 // 모델에게도 이 설정을 알려서 답할 때 같은 단위를 쓰게 한다.
@@ -17,7 +18,13 @@ export interface Units {
 }
 
 const KEY = 'units.v1';
-let prefs: UnitPrefs = { length: 'system', temp: 'system' };
+// 처음 값은 src/config/settings.md의 length_units, temperature_units(auto = 폰 설정)
+function defaultPrefs(): UnitPrefs {
+  const len = setting('length_units', 'auto');
+  const temp = setting('temperature_units', 'auto');
+  return { length: len === 'metric' || len === 'imperial' ? len : 'system', temp: temp === 'celsius' ? 'C' : temp === 'fahrenheit' ? 'F' : 'system' };
+}
+let prefs: UnitPrefs = defaultPrefs();
 let units: Units = resolve(prefs);
 const listeners = new Set<(u: Units) => void>();
 
@@ -42,6 +49,7 @@ function resolve(p: UnitPrefs): Units {
 export async function loadUnits() {
   try {
     const raw = await kvGet(KEY);
+    prefs = defaultPrefs(); // 가져온 settings.md가 있으면 그 기본값부터
     if (raw) prefs = { ...prefs, ...JSON.parse(raw) };
   } catch {
     // 기본값 유지
@@ -104,7 +112,6 @@ export function tempText(c: number) {
 
 // 모델에게 주는 한 줄
 export function unitsPrompt() {
-  const len = units.length === 'imperial' ? '야드파운드법(마일 mi, 피트 ft, mph)' : '미터법(km, m, km/h)';
-  const t = units.temp === 'F' ? '화씨(°F)' : '섭씨(°C)';
-  return `- 단위: 사용자에게 말할 때 길이는 ${len}, 온도는 ${t}로 말해. 도구 인자는 항상 미터·km/h로 바꿔서 넣어(예: 500ft→152m, 30mph→48km/h)`;
+  const v = keyValues(prompt('units_values')); // src/config/prompts.md
+  return prompt('units', { length: v[units.length] ?? units.length, temperature: v[units.temp === 'F' ? 'fahrenheit' : 'celsius'] ?? units.temp });
 }

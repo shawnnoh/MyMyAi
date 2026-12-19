@@ -1,6 +1,7 @@
 import * as Device from 'expo-device';
 import { kvGet, kvSet } from '../store/db';
 import { L, isEn } from '../i18n';
+import { profileDefaults, profileFallback, prompt } from '../config/config';
 
 // 메모리: 대화할 때마다 시스템 프롬프트에 깔리는 "기억".
 // - 프로필(profile): 에이전트 이름, 내 이름, 말투. 기본값이 있고 수정만 된다(삭제 안 됨).
@@ -44,9 +45,10 @@ export function nameFromDevice(deviceName: string | null | undefined): string {
 function defaults(): MemoryState {
   return {
     profile: {
-      agent_name: L('마이마이', 'MyMy'),
-      user_name: nameFromDevice(Device.deviceName),
-      tone: L('친절한 존댓말', 'Friendly and polite'),
+      // 기본값은 src/config/profile.md(user_name이 비면 기기 이름에서 추정)
+      agent_name: L(profileDefaults('ko').agent_name ?? '', profileDefaults('en').agent_name ?? ''),
+      user_name: L(profileDefaults('ko').user_name ?? '', profileDefaults('en').user_name ?? '') || nameFromDevice(Device.deviceName),
+      tone: L(profileDefaults('ko').tone ?? '', profileDefaults('en').tone ?? ''),
     },
     notes: [],
   };
@@ -62,7 +64,10 @@ async function persist() {
 
 export async function loadMemory() {
   const v = await kvGet(KV_KEY);
-  if (!v) return;
+  if (!v) {
+    state = defaults(); // 저장된 것이 없으면 profile.md(가져온 것 포함) 기본값으로
+    return;
+  }
   try {
     const saved = JSON.parse(v) as Partial<MemoryState>;
     const d = defaults();
@@ -140,19 +145,20 @@ export function applyTone(text: string) {
 // 시스템 프롬프트에 넣을 메모리 블록
 export function memoryPrompt() {
   const p = state.profile;
-  const lines = ['[메모리: 사용자가 설정하거나 대화 중에 기억해 달라고 한 내용. 답할 때 반영해]'];
-  lines.push(`- 너의 이름: ${p.agent_name || '마이마이'}`);
-  lines.push(`- 사용자 이름: ${p.user_name || '(모름)'}`);
-  lines.push(`- 말투: ${p.tone || '친절한 존댓말'}. 모든 답을 이 말투로 해.`);
+  // 문구는 src/config/prompts.md의 memory_*
+  const lines = [prompt('memory_header')];
+  lines.push(prompt('memory_agent_name', { name: p.agent_name || profileFallback('agent_name') }));
+  lines.push(prompt('memory_user_name', { name: p.user_name || '(unknown)' }));
+  lines.push(prompt('memory_tone', { tone: p.tone || profileFallback('tone') }));
   const notes = state.notes.slice(-PROMPT_NOTES);
   const rules = notes.filter((n) => n.type === 'rule');
   const facts = notes.filter((n) => n.type !== 'rule');
   if (rules.length) {
-    lines.push('- 사용자가 정한 규칙(항상 지켜):');
+    lines.push(prompt('memory_rules'));
     for (const n of rules) lines.push(`  · ${n.text}`);
   }
   if (facts.length) {
-    lines.push('- 알고 있는 사실:');
+    lines.push(prompt('memory_facts'));
     for (const n of facts) lines.push(`  · ${n.text}`);
   }
   return lines.join('\n');

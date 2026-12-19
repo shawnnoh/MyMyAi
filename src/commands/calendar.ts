@@ -47,11 +47,11 @@ const md = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}(${(isEn() ? DAYS_EN 
 
 register<{ range?: Range }>({
   name: 'calendar_events',
-  description: '폰 캘린더의 일정을 읽는다. 예: "오늘 일정 뭐야?", "내일 약속 있어?", "이번 주 일정 알려줘"',
+  description: 'Reads events from the phone calendar. Examples: "what\'s on today?", "anything tomorrow?", "my schedule this week"',
   parameters: {
     type: 'object',
     properties: {
-      range: { type: 'string', enum: ['today', 'tomorrow', 'week'], description: '기간. 기본 today' },
+      range: { type: 'string', enum: ['today', 'tomorrow', 'week'], description: 'Period. Default today' },
     },
     required: [],
   },

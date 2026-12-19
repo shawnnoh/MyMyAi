@@ -1,4 +1,5 @@
 import { L } from '../i18n';
+import { settingOn } from '../config/config';
 
 // 확실한 요청은 LLM을 거치지 않고 바로 명령을 실행한다.
 //
@@ -9,6 +10,7 @@ import { L } from '../i18n';
 // 도구 호출 정확도 실험(CLAUDE.md)을 할 때는 SHORTCUTS_ENABLED를 false로 두고 모델만으로 측정한다.
 
 export const SHORTCUTS_ENABLED = true;
+const shortcutsOn = () => SHORTCUTS_ENABLED && settingOn('shortcuts', true); // src/config/settings.md
 
 export interface Shortcut {
   command: string;
@@ -122,7 +124,7 @@ const BARE: { name: RegExp; shortcut: Shortcut }[] = [
   { name: /^(오늘 ?)?(일정|스케줄|캘린더|약속)$/, shortcut: SHORTCUTS[2] },
   { name: /^(내일 ?)(일정|스케줄|약속)$/, shortcut: SHORTCUTS[2] },
   { name: /^(배터리|전원|충전 ?상태)$/, shortcut: { command: 'battery_get', target: /./, action: /./, reply: () => L('🔋 배터리 상태를 확인했어.', '🔋 Checked the battery status.') } },
-  { name: /^((내 ?)?(위치|좌표|gps)|(여기|지금|내가) ?어디(야|지|예요|에요|인가)?|현재 ?위치|무슨 ?도시(야)?)$/i, shortcut: { command: 'location_read', target: /./, action: /./, reply: (d: any) => (d?.nearestPlace ? L(`📍 ${d.nearestPlace} 근처야.`, `📍 You're near ${d.nearestPlace}.`) : L('📍 지금 위치를 쟀어.', '📍 Got your current location.')) } },
+  { name: /^((내 ?)?(위치|좌표|gps)|현재 ?위치)$/i, shortcut: { command: 'location_read', target: /./, action: /./, reply: () => L('📍 지금 위치를 쟀어.', '📍 Got your current location.') } }, // "여기 어디야·무슨 도시"는 모델이 고른다(주소 찾기 API 도구가 켜져 있으면 그쪽)
   { name: /^(nfc|엔에프씨)( ?태그| ?읽기)?$/i, shortcut: { command: 'nfc_read', target: /./, action: /./, reply: () => L('📶 NFC 태그를 읽었어.', '📶 Read the NFC tag.') } },
   { name: /^(카메라|사진 ?찍기)$/, shortcut: { command: 'camera_open', target: /./, action: /./, reply: () => L('📷 카메라를 열게. 찍으면 사진이 첨부돼.', "📷 Opening the camera. The photo you take will be attached.") } },
   { name: /^(블루투스|주변 ?기기|bluetooth|ble)$/i, shortcut: { command: 'ble_scan', target: /./, action: /./, reply: () => L('📶 주변 블루투스 기기를 찾았어.', '📶 Scanned for nearby Bluetooth devices.') } },
@@ -175,11 +177,11 @@ function matchTorch(t: string): Shortcut | null {
 }
 
 export function matchShortcut(text: string): Shortcut | null {
-  if (!SHORTCUTS_ENABLED) return null;
+  if (!shortcutsOn()) return null;
   const t = text.trim();
   // "~ 기억해줘"는 내용이 길 수 있어서 길이 제한보다 먼저 본다
   const mem = t.match(/^(?:기억해[:：,]?\s*)(.+)$/) ?? t.match(/^(.+?)\s*(?:라고|이라고|라는 ?거|란 ?거|는 ?거|을|를)?\s*기억해\s*(?:줘|둬|놔|주세요|두세요)?[.!~]*$/);
-  if (mem && mem[1].trim().length >= 2 && !/(뭐|무엇|언제|어디|누구|왜|있어|했어|나요)/.test(mem[1])) {
+  if (mem && mem[1].trim().length >= 2 && !/(뭐|무엇|언제|어디|누구|왜|있어|했어|나요)/.test(mem[1]) && !/^(이 ?)?(위치|여기|이 ?곳|장소|자리)$/.test(mem[1].trim())) {
     const content = mem[1].trim().replace(/다고$/, '다').replace(/(이)?라고$/, '').trim();
     return { command: 'memory_save', target: /./, action: /./, reply: () => L('알겠어, 기억해 둘게.', "Got it, I'll remember that."), args: () => ({ content }) };
   }
@@ -218,12 +220,12 @@ export function promisedOnly(answer: string) {
 
 // 사용자 요청에서 무엇을 원하는지(나침반, 수평계, 일정 …)만 본다. 약속만 하고 끝났을 때 마지막 수단으로 쓴다.
 export function shortcutForTarget(userText: string): Shortcut | null {
-  if (!SHORTCUTS_ENABLED || SKIP.test(userText)) return null;
+  if (!shortcutsOn() || SKIP.test(userText)) return null;
   return SHORTCUTS.find((s) => s.target.test(userText)) ?? null;
 }
 
 export function claimedButNotDone(answer: string): Shortcut | null {
-  if (!SHORTCUTS_ENABLED || !CLAIMED.test(answer)) return null;
+  if (!shortcutsOn() || !CLAIMED.test(answer)) return null;
   // 일정은 "켰어/열었어"로 말하지 않으니 화면 열기만 본다
   return SHORTCUTS.find((s) => s.command !== 'calendar_events' && s.target.test(answer)) ?? null;
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import './src/commands'; // 명령 등록
@@ -7,7 +7,10 @@ import { LlamaEngine } from './src/engine/LlamaEngine';
 import { MODEL_CATALOG, type ModelEntry } from './src/models/catalog';
 import { isDownloaded, isVisionDownloaded, modelPath, visionPath } from './src/models/download';
 import { loadSensorPolicy } from './src/registry/sensorPolicy';
+import { loadApiKeys, loadToolConfig } from './src/registry/toolConfig';
+import { removeOldGeoTable } from './src/store/db';
 import { loadMemory } from './src/memory/memory';
+import { loadConfigOverrides } from './src/config/config';
 import { loadUnits } from './src/settings/units';
 import { loadLang } from './src/settings/language';
 import { kvGet, kvSet } from './src/store/db';
@@ -15,6 +18,7 @@ import { ChatScreen } from './src/ui/ChatScreen';
 import { ModelSetupScreen } from './src/ui/ModelSetupScreen';
 import { C } from './src/ui/theme';
 import { L, useLang } from './src/i18n';
+import { appName, SLOGAN } from './src/brand';
 
 type Phase =
   | { name: 'boot' }
@@ -44,6 +48,10 @@ export default function App() {
   useEffect(() => {
     (async () => {
       await loadSensorPolicy(); // 사용자가 꺼둔 센서는 도구 목록에서 뺀다
+      await loadConfigOverrides(); // 설정 > 기본에서 가져온 md(프롬프트·프로필·도구 설명·기본값)
+      await loadToolConfig(); // 메뉴 > 도구에서 바꾼 사용 여부·이름·설명·센서 안내
+      await loadApiKeys(); // 메뉴 > API 도구의 키
+      void removeOldGeoTable(); // 예전 지명표 파일 정리
       await loadUnits(); // 설정 > 기본 > 단위
       await loadLang(); // 설정 > 기본 > 언어
       await loadMemory(); // 대화할 때 깔아둘 메모리(이름, 말투, 기억한 내용)
@@ -91,7 +99,10 @@ export default function App() {
 function Splash({ text }: { text: string }) {
   return (
     <View style={s.center}>
-      <ActivityIndicator color={C.accent} size="large" />
+      <Image source={require('./assets/brand/tiger.png')} style={s.mascot} resizeMode="contain" />
+      <Text style={s.brand}>{appName()}</Text>
+      <Text style={s.slogan}>{SLOGAN}</Text>
+      <ActivityIndicator color={C.accent} size="large" style={{ marginTop: 18 }} />
       <Text style={s.sub}>{text}</Text>
     </View>
   );
@@ -101,6 +112,9 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24 },
   sub: { color: C.sub, fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  brand: { color: C.text, fontSize: 34, fontWeight: '800' },
+  mascot: { width: 180, height: 180, marginBottom: 4 },
+  slogan: { color: C.accent, fontSize: 16, fontWeight: '600', marginTop: -8 },
   errorTitle: { color: C.text, fontSize: 18, fontWeight: '600' },
   link: { color: C.accent, fontSize: 15, marginTop: 8 },
 });

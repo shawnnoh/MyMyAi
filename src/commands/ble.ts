@@ -42,11 +42,11 @@ function bucket(rssi: number): 'near' | 'mid' | 'far' {
 register<{ durationSec?: number }>({
   name: 'ble_scan',
   description:
-    '주변 블루투스(BLE) 기기를 찾아 개수와 가까운 정도를 알려준다. 예: "근처에 블루투스 기기 몇 개 있어?"',
+    'Scans for nearby Bluetooth (BLE) devices and reports how many and how close. Example: "how many Bluetooth devices are nearby?"',
   parameters: {
     type: 'object',
     properties: {
-      durationSec: { type: 'number', minimum: 3, maximum: 20, description: '스캔 시간(초). 기본 8' },
+      durationSec: { type: 'number', minimum: 3, maximum: 20, description: 'Scan time in seconds. Default 8' },
     },
     required: [],
   },

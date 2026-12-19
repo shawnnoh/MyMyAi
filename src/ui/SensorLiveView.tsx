@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Battery from 'expo-battery';
 import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
 import { distanceM, distanceText, ensureLocationPermission, listPlaces, watchFix, type Place } from '../sensors/location';
-import { GEO_CREDIT, nearestPlace, nearText } from '../geo/places';
 import { lengthText, lengthUnit, lengthValue, speedUnit, speedValue } from '../settings/units';
 import { declinationAt } from '../geo/wmm';
 import { ensureMicPermission, soundLabel, startSoundMeter } from '../sensors/sound';
@@ -249,17 +248,8 @@ export function SensorLiveView({ sensorKey, title, onBack }: Props) {
               return;
             }
             const places: Place[] = await listPlaces();
-            // 가장 가까운 도시는 500m 넘게 움직였을 때만 다시 찾는다
-            let nearLine = '';
-            let nearAt: { lat: number; lon: number } | null = null;
             push({ rows: [], headline: L('위성 신호를 찾는 중… 실내에서는 오래 걸리거나 부정확할 수 있어요', 'Searching for satellites… indoors it can take long or be inaccurate') }, true);
             remove = await watchFix((f) => {
-              if (!nearAt || distanceM(nearAt, f) > 500) {
-                nearAt = { lat: f.lat, lon: f.lon };
-                void nearestPlace(f.lat, f.lon).then((r) => {
-                  nearLine = r ? `🏙️ ${nearText(r, distanceText)}` : '';
-                });
-              }
               const dec = declinationAt(f.lat, f.lon);
               push(
                 {
@@ -271,11 +261,10 @@ export function SensorLiveView({ sensorKey, title, onBack }: Props) {
                   ],
                   headline: f.accuracyM !== null ? L(`정확도 ±${lengthText(f.accuracyM)}`, `Accuracy ±${lengthText(f.accuracyM)}`) : L('정확도 모름', 'Accuracy unknown'),
                   lines: [
-                    ...(nearLine ? [nearLine] : []),
                     L(`🧭 편각 ${dec >= 0 ? '동' : '서'} ${Math.abs(dec).toFixed(1)}° (자북이 진북보다 ${dec >= 0 ? '동' : '서'}쪽)`, `🧭 Declination ${Math.abs(dec).toFixed(1)}° ${dec >= 0 ? 'E' : 'W'} (magnetic north is ${dec >= 0 ? 'east' : 'west'} of true north)`),
                     ...places.map((p) => L(`📍 ${p.name}까지 ${distanceText(distanceM(f, p))}`, `📍 ${distanceText(distanceM(f, p))} to ${p.name}`)),
                   ],
-                  note: L(`도시 이름은 앱 안 표에서 찾고 주소로 바꾸지 않아요. 좌표는 밖으로 안 나가요. ${GEO_CREDIT}`, `City names come from a table inside the app, not from an address lookup. Coordinates never leave the device. ${GEO_CREDIT}`),
+                  note: L('좌표는 밖으로 안 나가요. 도시·주소는 API 도구의 주소 찾기로(승인 후) 알 수 있어요.', 'Coordinates never leave the device. City and address need the address lookup API tool (with your approval).'),
                 },
                 true,
               );

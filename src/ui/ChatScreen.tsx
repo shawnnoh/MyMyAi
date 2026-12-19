@@ -14,14 +14,15 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { runTurn } from '../agent/loop';
+import { historyKeep, runTurn, summarizeAt, summarizeHistory } from '../agent/loop';
 import type { ChatMessage, LLMEngine } from '../engine/types';
 import type { ModelEntry } from '../models/catalog';
-import type { Card, CommandContext, LiveViewKind } from '../registry/types';
+import type { Card, CommandContext, ConfirmDetail, LiveViewKind } from '../registry/types';
 import { clearConversation, kvGet, kvSet, listEgress, loadMessages, saveMessage, type EgressRow } from '../store/db';
-import { createChat, defaultTitle, deleteChat, getChat, listChats, titleFrom, updateChat, type Chat } from '../store/chats';
+import { defaultTitle, deleteChat, draftChat, getChat, lastTalkedChat, listChats, removeEmptyChats, saveDraft, setChatSummary, titleFrom, updateChat, type Chat } from '../store/chats';
 import { ChatDrawer, MenuIcon } from './ChatDrawer';
 import { ChatSettings } from './ChatSettings';
+import { ApiConfirm } from './ApiConfirm';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COMMAND_LABEL } from '../commands/labels';
 import { LivePanel } from './LivePanel';
@@ -49,6 +50,7 @@ import { visionPath } from '../models/download';
 import { DrawingView } from './DrawingView';
 import { C } from './theme';
 import { L, useLang } from '../i18n';
+import { appName } from '../brand';
 
 const ACTIVE_CHAT_KEY = 'activeChat';
 
@@ -85,7 +87,6 @@ const toolLabel = (): Record<string, string> => ({
   camera_open: L('카메라 여는 중', 'Opening camera'),
   flashlight: L('손전등 켜고 끄는 중', 'Toggling flashlight'),
   sketch_draw: L('그림 그리는 중', 'Drawing'),
-  distance_to: L('거리 계산하는 중', 'Measuring distance'),
 });
 
 interface Props {
@@ -107,6 +108,7 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [apiAsk, setApiAsk] = useState<{ question: string; detail: ConfirmDetail; resolve: (ok: boolean) => void } | null>(null);
   const [streaming, setStreaming] = useState('');
   const [steps, setSteps] = useState<ThinkingStep[]>([]);
   // openId: 같은 화면을 다시 요청해도(최소화돼 있거나 이미 열려 있어도) 패널을 새로 띄우기 위한 값
@@ -120,6 +122,19 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
   const [editing, setEditing] = useState<Chat | null>(null); // 설정을 열어 둔 채팅방
   const chatRef = useRef<Chat | null>(null);
   const convId = () => chatRef.current?.id ?? 'main';
+  // 아직 저장하지 않은 새 채팅의 id. 첫 메시지를 남길 때 저장하고, 그 전에 다른 방으로 가면 그냥 사라진다
+  const draftId = useRef<string | null>(null);
+  const openDraft = async () => {
+    const c = draftChat();
+    draftId.current = c.id;
+    await openChat(c);
+  };
+  const keepDraft = async () => {
+    const c = chatRef.current;
+    if (!c || draftId.current !== c.id) return;
+    draftId.current = null;
+    await saveDraft(c);
+  };
 
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
@@ -130,6 +145,8 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
     };
   }, []);
   const history = useRef<ChatMessage[]>([]);
+  // history의 턴(사용자 말 하나로 시작)마다 그 턴을 끝낸 답 행의 DB id. 요약이 어디까지 덮는지 기록할 때 쓴다
+  const turnRows = useRef<number[]>([]);
   const listRef = useRef<FlatList<Item>>(null);
   // 키보드가 올라오거나 내려가서 목록 높이가 바뀌어도, 보고 있던 대화(화면 아래쪽 기준)가 그대로 보이게 한다.
   // 목록이 줄어든 만큼 아래로, 늘어난 만큼 위로 스크롤을 옮긴다.
@@ -141,6 +158,16 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
   // 보낸 직후에는 맨 아래로 끝까지 내려간다. 위로 올려 둔 상태에서 보내면 내리는 도중의 스크롤 알림이
   // atBottom을 다시 false로 돌려 중간에 멈췄다. 맨 아래에 닿거나 사용자가 직접 끌 때까지 이 표시를 유지한다.
   const forceBottom = useRef(false);
+  const forceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 잠깐 동안(목록이 다 그려질 때까지) 맨 아래 따라가기를 고정한다. 사용자가 끌면 바로 풀린다.
+  const pinBottom = (ms: number) => {
+    forceBottom.current = true;
+    atBottom.current = true;
+    if (forceTimer.current) clearTimeout(forceTimer.current);
+    forceTimer.current = setTimeout(() => {
+      forceBottom.current = false;
+    }, ms);
+  };
   // 맨 아래로 붙인다. 목록 맨 아래(생각 줄·흘러나오는 답)는 크기 변화 알림보다 늦게 자리를 잡아서,
   // 바로 한 번만 내리면 그 줄이 반쯤 가려진 채로 멈췄다. 다음 프레임과 잠시 뒤에 한 번씩 더 내린다.
   const followTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -199,12 +226,14 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
 
   // 채팅방을 연다: 화면 목록과 모델에게 넘길 기록을 그 방의 것으로 바꾼다
   const openChat = async (c: Chat) => {
+    if (draftId.current !== c.id) draftId.current = null; // 저장 안 한 새 채팅을 떠나면 버린다
     chatRef.current = c;
     setChat(c);
     void kvSet(ACTIVE_CHAT_KEY, c.id);
     const rows = await loadMessages(c.id);
     const restored: Item[] = [];
     const hist: ChatMessage[] = [];
+    const rowsOfTurns: number[] = [];
     let pendingUser: ChatMessage | null = null;
     for (const r of rows) {
       if (r.card) restored.push({ key: `c${r.id}`, kind: 'card', card: JSON.parse(r.card) });
@@ -213,7 +242,8 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
       // 예전 행(tools 없음)은 글만 남아 있어서 "나침반 켜줘 → 켰어"만 보고 도구 없이 답하는 버릇을 배우므로 뺀다.
       if (r.role === 'user') pendingUser = { role: 'user', content: r.content };
       else if (r.role === 'assistant' && r.content) {
-        if (pendingUser && r.tools !== null) {
+        // 세션 메모리 요약에 이미 들어간 행(summary_until 이하)은 화면에만 보이고 모델 기록에서는 뺀다
+        if (pendingUser && r.tools !== null && r.id > (c.summary_until ?? 0)) {
           let tools: ChatMessage[] = [];
           try {
             tools = JSON.parse(r.tools);
@@ -221,16 +251,22 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
             tools = [];
           }
           hist.push(pendingUser, ...tools, { role: 'assistant', content: r.content });
+          rowsOfTurns.push(r.id);
         }
         pendingUser = null;
       }
     }
     history.current = hist;
+    turnRows.current = rowsOfTurns;
     contentHeight.current = 0;
     atBottom.current = true;
+    // 방을 열면 마지막 대화가 보이게 맨 아래로. 목록은 나눠서 그려져 내용 높이가 몇 번에 걸쳐 늘어나는데,
+    // 그 사이 스크롤 알림이 atBottom을 꺼서 맨 위에 멈췄다(2026-12-17 실기기). 맨 아래에 닿을 때까지 유지한다.
+    pinBottom(1500);
     setSteps([]);
     setStreaming('');
     setItems(restored);
+    requestAnimationFrame(() => followEnd(false));
   };
 
   const newChat = async () => {
@@ -238,9 +274,7 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
     if (busy) return;
     // 지금 방이 비어 있으면 새로 만들지 않고 그대로 쓴다
     if (items.length === 0 && chatRef.current) return;
-    const c = await createChat();
-    await openChat(c);
-    await refreshChats();
+    await openDraft();
   };
 
   const selectChat = async (id: string) => {
@@ -252,11 +286,15 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
 
   useEffect(() => {
     (async () => {
-      let list = await listChats();
-      if (!list.length) list = [await createChat()];
-      const last = await kvGet(ACTIVE_CHAT_KEY);
+      await removeEmptyChats();
+      const list = await listChats();
       setChats(list);
-      await openChat(list.find((c) => c.id === last) ?? list[0]);
+      // 켜면 마지막으로 대화하던 방을 연다. 마지막에 열어만 둔 빈 방(새 채팅)은 건너뛴다.
+      const talked = await lastTalkedChat();
+      const last = await kvGet(ACTIVE_CHAT_KEY);
+      const start = talked ?? list.find((c) => c.id === last) ?? list[0];
+      if (start) await openChat(start);
+      else await openDraft();
 
       // 사진·파일을 고르는 동안 앱이 꺼졌다가 다시 켜졌으면, 고른 것과 쓰던 글을 되찾는다
       const rec = await recoverPending();
@@ -286,7 +324,7 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
       onWatchFired((w) => {
         const text = `${w.icon} ${w.message}`;
         push({ key: nextKey(), kind: 'assistant', text });
-        void saveMessage({ conversation: convId(), role: 'assistant', content: text });
+        void keepDraft().then(() => saveMessage({ conversation: convId(), role: 'assistant', content: text })).then(() => refreshChats());
       }),
     [push],
   );
@@ -294,12 +332,14 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
   const ctx: CommandContext = {
     openLiveView: (kind, opts) => setLive({ kind, openId: Date.now(), target: opts?.target, targetLabel: opts?.targetLabel }),
     openCamera: () => setCameraOpen(true),
-    confirm: (question) =>
+    confirm: (question, detail) =>
       new Promise((resolve) =>
-        Alert.alert(L('확인', 'Confirm'), question, [
-          { text: L('취소', 'Cancel'), style: 'cancel', onPress: () => resolve(false) },
-          { text: L('실행', 'Run'), onPress: () => resolve(true) },
-        ]),
+        detail
+          ? setApiAsk({ question, detail, resolve }) // API 도구: 무엇을 어디로 보내는지 보여주는 확인 창
+          : Alert.alert(L('확인', 'Confirm'), question, [
+              { text: L('취소', 'Cancel'), style: 'cancel', onPress: () => resolve(false) },
+              { text: L('실행', 'Run'), onPress: () => resolve(true) },
+            ]),
       ),
   };
 
@@ -326,15 +366,15 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
     setInput('');
     setAttachments([]);
     setMenuOpen(false);
-    atBottom.current = true; // 보내면 새 대화를 따라 내려간다
-    forceBottom.current = true;
+    pinBottom(1500); // 보내면 새 대화를 따라 내려간다
     setBusy(true);
     setStreaming('');
     push({ key: nextKey(), kind: 'user', text, attachments: files });
-    followEnd(true);
+    followEnd(false);
     // DB와 대화 기록에는 파일 내용 없이 이름만 남긴다
     const stored = [text, attachmentSummary(files)].filter(Boolean).join('\n');
     const cid = convId();
+    await keepDraft(); // 새 채팅은 첫 메시지를 보낼 때 저장한다
     await saveMessage({ conversation: cid, role: 'user', content: stored });
     // 첫 메시지로 방 이름을 정한다(이름을 직접 바꾸지 않았을 때만)
     if (chatRef.current && chatRef.current.title === defaultTitle() && items.length === 0) {
@@ -374,7 +414,7 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
           push({ key: nextKey(), kind: 'card', card });
           void saveMessage({ conversation: convId(), role: 'assistant', content: '', card });
         },
-      }, files, chatRef.current?.instructions ?? '');
+      }, files, chatRef.current?.instructions ?? '', chatRef.current?.summary ?? '');
       const answer = result.text || L('(답변이 비어 있어요)', '(The reply was empty)');
       push({ key: nextKey(), kind: 'assistant', text: answer });
       // 기억한 내용 같은 안내는 답 밑에 작은 글씨로
@@ -388,8 +428,10 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
         { role: 'assistant', content: answer },
       );
       // 도구 호출·결과도 함께 저장해서 방을 다시 열었을 때 모델이 같은 흐름을 이어 간다
-      await saveMessage({ conversation: cid, role: 'assistant', content: answer, engine: engine.id, tools: result.toolMessages });
+      const rowId = await saveMessage({ conversation: cid, role: 'assistant', content: answer, engine: engine.id, tools: result.toolMessages });
+      turnRows.current.push(rowId);
       void refreshChats();
+      await maybeSummarize(cid);
     } catch (e) {
       push({ key: nextKey(), kind: 'system', text: L(`오류: ${e instanceof Error ? e.message : String(e)}`, `Error: ${e instanceof Error ? e.message : String(e)}`) });
     } finally {
@@ -399,9 +441,52 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
     }
   };
 
+  // 세션 메모리: 기록이 길어지면 오래된 턴을 요약해 방의 요약에 합치고 기록에서 뺀다(답을 다 보여준 뒤에 한다)
+  const maybeSummarize = async (cid: string) => {
+    const h = history.current;
+    if (h.length <= summarizeAt() || chatRef.current?.id !== cid) return;
+    const starts = h.map((m, i) => (m.role === 'user' ? i : -1)).filter((i) => i >= 0);
+    if (starts.length !== turnRows.current.length || starts.length < 2) return; // 기록과 행 표시가 어긋나면 건드리지 않는다
+    // 남길 기록이 HISTORY_KEEP 안쪽이 될 때까지 앞쪽 턴을 덜어낸다(마지막 턴은 항상 남김)
+    let drop = 0;
+    while (drop < starts.length - 1 && h.length - starts[drop] > historyKeep()) drop++;
+    if (drop === 0) return;
+    const cut = starts[drop];
+    setSteps([{ key: 'summary', kind: 'tool', round: 0, name: 'summary', label: L('지난 대화를 요약해서 기억하는 중…', 'Summarizing earlier messages…'), state: 'running' }]);
+    const prev = chatRef.current?.summary ?? '';
+    const next = await summarizeHistory(engine, prev, h.slice(0, cut));
+    if (!next || chatRef.current?.id !== cid) return; // 실패하면 다음 턴에 다시 해 본다
+    const until = turnRows.current[drop - 1];
+    await setChatSummary(cid, next, until);
+    chatRef.current = { ...chatRef.current, summary: next, summary_until: until };
+    setChat(chatRef.current);
+    history.current = h.slice(cut);
+    turnRows.current = turnRows.current.slice(drop);
+  };
+
+  const clearSummary = async () => {
+    if (!editing) return;
+    await setChatSummary(editing.id, '', editing.summary_until ?? 0); // 이미 요약에 들어간 옛 대화는 다시 넣지 않는다
+    const c = await getChat(editing.id);
+    if (c) {
+      setEditing(c);
+      if (c.id === chatRef.current?.id) {
+        chatRef.current = c;
+        setChat(c);
+      }
+    }
+  };
+
   // 채팅방 설정 화면의 동작
   const saveChat = async (title: string, instructions: string) => {
     if (!editing) return;
+    // 아직 저장 안 한 새 채팅이면 화면에만 반영해 두고, 첫 메시지 때 같이 저장한다
+    if (editing.id === draftId.current && chatRef.current?.id === editing.id) {
+      chatRef.current = { ...chatRef.current, title: title.trim() || defaultTitle(), instructions: instructions.trim() };
+      setChat(chatRef.current);
+      setEditing(null);
+      return;
+    }
     await updateChat(editing.id, { title, instructions });
     const c = await getChat(editing.id);
     if (c && c.id === chatRef.current?.id) {
@@ -414,23 +499,41 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
   const clearChat = async () => {
     if (!editing) return;
     await clearConversation(editing.id);
+    await setChatSummary(editing.id, '', 0);
     if (editing.id === chatRef.current?.id) {
       history.current = [];
+      turnRows.current = [];
+      chatRef.current = { ...chatRef.current, summary: '', summary_until: 0 };
+      setChat(chatRef.current);
       setItems([]);
     }
     setEditing(null);
     await refreshChats();
   };
-  const removeChat = async () => {
-    if (!editing) return;
-    const id = editing.id;
+  const removeChat = async (target?: string) => {
+    const id = target ?? editing?.id;
+    if (!id) return;
     await deleteChat(id);
     setEditing(null);
-    if (id === chatRef.current?.id) {
-      const list = await listChats();
-      await openChat(list[0] ?? (await createChat()));
-    }
+    // 지금 방을 끝내면 새 채팅으로 간다(2026-12-19 Shawn)
+    if (id === chatRef.current?.id) await openDraft();
     await refreshChats();
+  };
+
+  // 오른쪽 위 "종료": 이 방과 대화 내용을 지우고 새 채팅으로 간다
+  const endChat = () => {
+    const c = chatRef.current;
+    if (!c || busy) return;
+    // 저장 안 한 빈 새 채팅은 지울 것이 없다
+    if (draftId.current === c.id) return;
+    Alert.alert(
+      L('대화 종료', 'End chat'),
+      L(`"${c.title}" 방과 대화 내용을 모두 지울까요? 되돌릴 수 없어요.`, `Delete "${c.title}" and all its messages? This cannot be undone.`),
+      [
+        { text: L('취소', 'Cancel'), style: 'cancel' },
+        { text: L('종료하고 삭제', 'End and delete'), style: 'destructive', onPress: () => void removeChat(c.id) },
+      ],
+    );
   };
 
   const renderItem = ({ item }: { item: Item }) => {
@@ -444,6 +547,7 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
             </Text>
           ))}
           {item.card.drawing ? <DrawingView drawing={item.card.drawing} /> : null}
+          {item.card.image ? <Image source={{ uri: item.card.image }} style={s.cardImage} resizeMode="contain" /> : null}
           {item.card.note ? <Text style={s.cardNote}>{item.card.note}</Text> : null}
         </View>
       );
@@ -482,11 +586,15 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
         </Pressable>
         <Pressable style={s.headerMid} onPress={() => chat && setEditing(chat)} disabled={!chat}>
           <Text style={s.headerTitle} numberOfLines={1}>
-            {chat?.title ?? L('마이마이AI', 'MyMyAI')}
+            {chat?.title ?? appName()}
           </Text>
         </Pressable>
         <Pressable onPress={newChat} hitSlop={12} style={[s.iconBtn, busy && { opacity: 0.35 }]} disabled={busy}>
           <Text style={s.newChatText}>+</Text>
+        </Pressable>
+        {/* 대화 종료: 확인 후 이 방과 대화 내용을 지운다(2026-12-18 Shawn) */}
+        <Pressable onPress={endChat} hitSlop={8} style={[s.endBtn, busy && { opacity: 0.35 }]} disabled={busy || !chat}>
+          <Text style={s.endText}>{L('종료', 'End')}</Text>
         </Pressable>
       </View>
 
@@ -500,7 +608,6 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
           const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
           scrollY.current = contentOffset.y;
           const near = contentSize.height - (contentOffset.y + layoutMeasurement.height) < 80;
-          if (near) forceBottom.current = false;
           atBottom.current = near || forceBottom.current;
         }}
         onScrollBeginDrag={() => {
@@ -516,7 +623,8 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
           const grew = h > contentHeight.current;
           contentHeight.current = h;
           // 답이 흘러나오는 동안 애니메이션 스크롤을 계속 걸면 떨린다. 바로 붙이고, 끝난 뒤에만 부드럽게 내린다.
-          if (grew && atBottom.current) followEnd(!busy);
+          // 방을 열 때·칠 때·보낼 때(고정 중)는 애니메이션 없이 바로 맨 아래로 뛴다
+          if (grew && atBottom.current) followEnd(!busy && !forceBottom.current);
         }}
         ListEmptyComponent={
           <View style={s.empty}>
@@ -603,7 +711,16 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
         <TextInput
           style={s.input}
           value={input}
-          onChangeText={setInput}
+          onChangeText={(t) => {
+            setInput(t);
+            // 글을 칠 때마다 마지막 대화가 보이게 맨 아래로(위로 올려 읽던 중이어도)
+            if (!atBottom.current) pinBottom(600);
+            toEnd(false);
+          }}
+          onFocus={() => {
+            pinBottom(600); // 키보드가 올라오며 목록이 줄어들어도 맨 아래를 유지
+            requestAnimationFrame(() => toEnd(false));
+          }}
           placeholder={L('메시지를 입력해', 'Type a message')}
           placeholderTextColor={C.sub}
           multiline
@@ -663,7 +780,8 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
         onQuit={Platform.OS === 'android' ? quitApp : undefined}
       />
 
-      <ChatSettings chat={editing} onClose={() => setEditing(null)} onSave={(t, i) => void saveChat(t, i)} onClear={() => void clearChat()} onDelete={() => void removeChat()} />
+      <ApiConfirm ask={apiAsk} onAnswer={(ok: boolean) => { apiAsk?.resolve(ok); setApiAsk(null); }} />
+      <ChatSettings chat={editing} onClose={() => setEditing(null)} onSave={(t, i) => void saveChat(t, i)} onClear={() => void clearChat()} onClearSummary={() => void clearSummary()} onDelete={() => void removeChat()} />
 
       <Modal visible={settings !== null} animationType="slide" onRequestClose={() => setSettings(null)}>
         {settings && (
@@ -717,6 +835,7 @@ export function ChatScreen({ engine, model, onSelectModel }: Props) {
 }
 
 const s = StyleSheet.create({
+  cardImage: { width: '100%', aspectRatio: 1, borderRadius: 8, marginTop: 6 },
   root: { flex: 1, backgroundColor: C.bg },
   modal: { flex: 1, backgroundColor: C.bg },
   header: {
@@ -732,6 +851,8 @@ const s = StyleSheet.create({
   headerMid: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
   iconBtn: { width: 40, height: 36, alignItems: 'center', justifyContent: 'center' },
   newChatText: { color: C.text, fontSize: 30, lineHeight: 32, fontWeight: '300' },
+  endBtn: { marginLeft: 4, paddingHorizontal: 10, height: 30, borderRadius: 15, borderWidth: 1, borderColor: C.bad, alignItems: 'center', justifyContent: 'center' },
+  endText: { color: C.bad, fontSize: 13, fontWeight: '600' },
   headerBtn: { color: C.accent, fontSize: 14 },
   list: { padding: 14, paddingBottom: 24, gap: 8, flexGrow: 1 }, // 맨 아래 줄이 입력창 경계에 붙지 않게
   pending: { gap: 8, paddingBottom: 4 },

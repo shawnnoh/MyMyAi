@@ -10,16 +10,16 @@ const FIELDS: ProfileKey[] = ['agent_name', 'user_name', 'tone'];
 register<{ content: string; field?: ProfileKey; type?: 'rule' | 'fact' }>({
   name: 'memory_save',
   description:
-    '앞으로 대화에서 계속 기억할 내용을 저장한다. 다음 경우에 호출해: 사용자가 "기억해"라고 할 때, 앞으로 지킬 방식을 정할 때(type=rule, 예: "앞으로 답은 짧게 해", "이모지 쓰지 마"), ' +
-    '무언가를 정의하거나 알려줄 때(type=fact, 예: "회사는 판교 사무실이야", "내 차는 아이오닉5야"), 자신에 대해 오래 유지될 정보를 말할 때(type=fact). 이번 한 번만 해당하는 부탁은 저장하지 마. ' +
-    'field를 주면 프로필을 바꾼다: user_name(사용자 이름, 예: "내 이름은 숀이야"), agent_name(너의 이름, 예: "앞으로 너를 자비스라고 부를게"), tone(말투, 예: "반말로 해"). ' +
-    'content에는 짧은 한 문장으로 정리해서 쓴다. rule은 "답은 세 줄 이내로 한다"처럼, fact는 "회사 = 판교 사무실"처럼. 측정값은 저장하지 마.',
+    'Saves something to remember in future conversations. Call it when the user says "remember", when they set a rule to follow from now on (type=rule, e.g. "keep answers short from now on", "don\'t use emoji"), ' +
+    'when they define or tell you something (type=fact, e.g. "my office is in Pangyo", "my car is an Ioniq 5"), or when they share lasting info about themselves (type=fact). Do not save one-time requests. ' +
+    'With field, it changes the profile: user_name (the user\'s name, e.g. "my name is Shawn"), agent_name (your name, e.g. "I\'ll call you Jarvis"), tone (speaking style, e.g. "talk casually"). ' +
+    'Write content as one short sentence in the user\'s language: a rule like "Answer in three lines or less", a fact like "Office = Pangyo". Do not save measurements.',
   parameters: {
     type: 'object',
     properties: {
-      content: { type: 'string', description: '기억할 내용(짧은 한 문장) 또는 field의 새 값' },
-      field: { type: 'string', enum: FIELDS, description: '프로필을 바꿀 때만. 일반 메모면 비운다' },
-      type: { type: 'string', enum: ['rule', 'fact'], description: 'rule: 앞으로 지킬 지시, fact: 알고 있을 사실. 기본 fact' },
+      content: { type: 'string', description: 'What to remember (one short sentence) or the new value of field' },
+      field: { type: 'string', enum: FIELDS, description: 'Only when changing the profile. Leave empty for a normal note' },
+      type: { type: 'string', enum: ['rule', 'fact'], description: 'rule: an instruction to follow from now on, fact: something to know. Default fact' },
     },
     required: ['content'],
   },

@@ -12,21 +12,21 @@ import {
 } from '../sensors/location';
 import { headingName } from '../sensors/orientation';
 import { lengthText, speedText } from '../settings/units';
-import { GEO_CREDIT, nearestPlace, nearText } from '../geo/places';
+import { isToolEnabled } from '../registry/toolConfig';
 
-// 위치: 좌표·정확도·고도·속도, 가장 가까운 도시·카운티(앱 안 GeoNames 표), 저장한 장소까지의 거리·방향.
-// 주소·동 단위·지도는 없다(Geocoder 금지, 좌표는 밖으로 안 나감).
+// 위치: 좌표·정확도·고도·속도, 저장한 장소까지의 거리·방향. 좌표는 밖으로 안 나간다.
+// 도시·주소는 주소 찾기 API 도구(api_location_search, 승인 필요)가 맡는다. 앱 안 지명표는 2026-12-18 뺐다. Geocoder는 쓰지 않는다.
 
 const noPerm = () => L('위치 권한이 필요해요. 설정 > 센서·권한에서 허용해 주세요.', 'Location permission is needed. Allow it in Settings > Sensors & permissions.');
 
 register<{ place?: string }>({
   name: 'location_read',
   description:
-    'GPS로 지금 위치를 잰다: 좌표, 정확도, 해발 고도, 이동 속도. 가장 가까운 도시(미국은 카운티·주까지)도 준다. place를 주면 저장해 둔 그 장소까지 거리와 방향도 준다. 거리 주소·동네 이름·지도·길찾기는 못 한다. ' +
-    '예: "여기 어디야?", "지금 무슨 도시야?", "지금 내 좌표", "지금 몇 km로 가고 있어?", "주차한 데까지 얼마나 남았어?"→place 주차, "저장한 장소 목록"→place 없이',
+    'Reads the current GPS location on the phone: coordinates, accuracy, altitude and speed. With place, also gives distance and direction to that saved place. It does not know the city, neighborhood or address (api_location_search does, if turned on). ' +
+    'Examples: "my coordinates", "where am I?" (when api_location_search is off), "how fast am I going?", "주차한 데까지 얼마나 남았어?" -> place 주차, "list my saved places" -> no place',
   parameters: {
     type: 'object',
-    properties: { place: { type: 'string', description: 'place_save로 저장한 장소 이름(선택)' } },
+    properties: { place: { type: 'string', description: 'A place name saved with place_save (optional)' } },
     required: [],
   },
   permission: 'auto',
@@ -48,14 +48,10 @@ register<{ place?: string }>({
       // 사용자 단위로 바꾼 글(답할 때는 이걸 그대로 써)
       display: lines.join(' / '),
     };
-    const np = await nearestPlace(f.lat, f.lon).catch(() => null);
-    if (np) {
-      lines.unshift(`🏙️ ${nearText(np, distanceText)}`);
-      data.nearestPlace = np.near.label;
-      data.nearestPlaceDistanceM = np.near.distanceM;
-      if (np.bigCity) data.nearestBigCity = `${np.bigCity.label} (${distanceText(np.bigCity.distanceM)})`;
-      data.placeNote = '앱 안 지명 표에서 가장 가까운 곳을 찾은 것. 그 도시 안이라는 뜻은 아님(경계 모름). 거리 주소는 모름';
-    }
+    // 도시·주소는 이 도구가 모른다. 주소 찾기 API 도구가 켜져 있으면 그걸 쓰라고 알려 준다
+    data.cityNote = isToolEnabled('api_location_search')
+      ? 'City, neighborhood and address are not in this result. If the user wants them, call api_location_search without query'
+      : 'City, neighborhood and address are unknown (the user can turn on address lookup in Menu > API tools). Do not make them up';
     if (place) {
       const p = await findPlace(place);
       if (!p) {
@@ -80,18 +76,16 @@ register<{ place?: string }>({
     let reply: string;
     if (place && typeof data.distanceText === 'string') {
       reply = L(`${data.place}까지 ${data.distanceText}, ${data.direction}쪽이야.`, `${data.distanceText} to ${data.place}, heading ${data.direction}.`);
-    } else if (np) {
-      reply = L(`지금 ${np.near.label} 근처야(${distanceText(np.near.distanceM)}).`, `You're near ${np.near.label} (${distanceText(np.near.distanceM)}).`);
-      if (np.bigCity) reply += L(` 큰 도시는 ${np.bigCity.name}(${distanceText(np.bigCity.distanceM)})야.`, ` The nearest big city is ${np.bigCity.name} (${distanceText(np.bigCity.distanceM)}).`);
     } else {
       reply = L(`지금 좌표는 ${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}야.`, `Your coordinates are ${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}.`);
+      if (!isToolEnabled('api_location_search')) reply += L(' 도시·주소는 메뉴 > API 도구에서 주소 찾기를 켜면 알려줄 수 있어.', ' Turn on address lookup in Menu > API tools to get the city and address.');
     }
     if (f.speedKmh !== null && f.speedKmh > 1) reply += L(` 지금 ${speedText(f.speedKmh)}로 움직이는 중이야.`, ` Moving at ${speedText(f.speedKmh)}.`);
     return {
       ok: true,
       data,
       reply,
-      card: { title: L('📍 현재 위치', '📍 Current location'), lines, note: `${acc !== null && acc > 50 ? L('실내라 GPS가 부정확할 수 있어요', 'GPS may be inaccurate indoors') : L('좌표는 밖으로 보내지 않아요', 'Coordinates never leave your phone')}${np ? ` · ${GEO_CREDIT}` : ''}` },
+      card: { title: L('📍 현재 위치', '📍 Current location'), lines, note: `${acc !== null && acc > 50 ? L('실내라 GPS가 부정확할 수 있어요', 'GPS may be inaccurate indoors') : L('좌표는 밖으로 보내지 않아요', 'Coordinates never leave your phone')}` },
     };
   },
 });
@@ -99,10 +93,10 @@ register<{ place?: string }>({
 register<{ name: string }>({
   name: 'place_save',
   description:
-    '지금 위치를 이름 붙여 폰 안에 저장한다. 나중에 거리·방향을 묻거나 도착 알림에 쓴다. 예: "여기 주차했어 기억해"→name 주차, "여기 집으로 저장해"→name 집',
+    'Saves the current location on the phone under a name, for later distance or direction questions and arrival alerts. Examples: "여기 주차했어" -> name 주차, "여기 집으로 저장해" -> name 집, "save this as work" -> name work. Use the user\'s own word, in their language, as the name',
   parameters: {
     type: 'object',
-    properties: { name: { type: 'string', description: '장소 이름. 짧게(주차, 집, 회사)' } },
+    properties: { name: { type: 'string', description: 'Short place name in the user\'s words (주차, 집, 회사)' } },
     required: ['name'],
   },
   permission: 'auto',

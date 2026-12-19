@@ -20,7 +20,6 @@ const PAIRS: Record<string, [string, string]> = {
   camera_open: ['카메라 열기', 'Open camera'],
   flashlight: ['손전등', 'Flashlight'],
   sketch_draw: ['그림 그리기', 'Drawing'],
-  distance_to: ['도시까지 거리', 'Distance to a city'],
 };
 
 export const COMMAND_LABEL: Record<string, string> = new Proxy({} as Record<string, string>, {

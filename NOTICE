@@ -1,4 +1,4 @@
-MyMyAI (마이마이AI)
+MyMyAI (마이마이AI) - Free AI in my pocket
 Copyright 2026 Shawn (https://github.com/shawnnoh)
 https://github.com/shawnnoh/MyMyAi
 
@@ -12,10 +12,6 @@ of the License requires you to include a readable copy of this NOTICE
 ---------------------------------------------------------------------------
 Third-party material bundled with this app
 
-- Place data in assets/geo/cities.db is derived from GeoNames
-  (https://www.geonames.org), licensed under CC BY 4.0
-  (https://creativecommons.org/licenses/by/4.0/). The data was filtered
-  and re-indexed for this app.
 - src/geo/wmm.ts contains coefficients of the World Magnetic Model
   (WMM2025) from NOAA NCEI, which is in the public domain in the United States.
 

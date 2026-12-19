@@ -1,4 +1,6 @@
-# 마이마이AI (MyMyAi)
+# MyMyAI (마이마이AI)
+
+**Free AI in my pocket**
 
 사양에 맞는 Gemma 4를 받아 **폰 안에서만** 돌아가는 개인 비서 챗봇. 대화로 폰의 하드웨어(센서, GPS, 카메라, 손전등, 블루투스, NFC, Wi-Fi 등)를 쓰고, 무엇이 밖으로 나가는지 전부 보여준다.
 
@@ -24,7 +26,8 @@
 |---|---|
 | 방향·기울기 | `compass_open`, `compass_read`, `level_open`, `level_read` |
 | 센서 | `sensor_read`(가속도·자이로·자기장·기압·조도·근접·소리 등), `sensor_info` |
-| 위치 | `location_read`, `place_save`, `distance_to`(앱 안 도시표로 거리·방향) |
+| 위치 | `location_read`(좌표·속도·저장한 장소까지 거리), `place_save` |
+| API 도구(기본 꺼짐, 부를 때마다 승인) | `api_location_search`(OpenStreetMap 주소), `api_web_search`(Brave 검색 + 상위 3페이지 읽기), `api_gpt_image`(OpenAI 이미지 만들기·고치기) |
 | 기기 | `battery_get`, `flashlight`(켜기·끄기·깜빡임·SOS·모스부호), `camera_open` |
 | 무선 | `ble_scan`, `nfc_read`(읽기만) |
 | 일정 | `calendar_events`(읽기만) |
@@ -123,7 +126,6 @@ App.tsx                    시작: 모델 확인 → 설정 또는 채팅
 modules/                   직접 만든 Android 네이티브 모듈(Kotlin)
   calendar  pitch  proximity  torch  wifi
 plugins/                   Expo 설정 플러그인(로컬 서명, 카메라 ML Kit 제외)
-assets/geo/cities.db       도시 좌표표(GeoNames)
 src/
   agent/      loop.ts(LLM↔도구 반복), route.ts(가벼운 대화 판별), shortcuts.ts(바로 실행),
               capabilities.ts(쓸 수 있는 자원 안내), memoryIntent.ts
@@ -160,5 +162,5 @@ src/
 - 앱 코드: [Apache License 2.0](LICENSE). 가져다 쓰거나 고쳐서 배포할 때는 LICENSE와 [NOTICE](NOTICE)를 함께 넣어야 한다(앱이면 정보·라이선스 화면 등). NOTICE에 원저작자와 저장소 주소가 있다.
 - 의존성: React Native, Expo, llama.rn(llama.cpp), react-native-svg, react-native-ble-plx, react-native-nfc-manager. 모두 MIT(react-native-ble-plx는 package.json은 MIT, LICENSE 파일은 Apache 2.0). 앱 안 설정 > 기본 > 정보·오픈소스 라이선스에 목록이 있다.
 - 모델: Gemma 4, Apache 2.0. 앱에 넣지 않고 실행 때 받는다. Gemma는 Google의 상표다.
-- 지명 데이터: [GeoNames](https://www.geonames.org/), CC BY 4.0.
+- 주소 찾기 결과: © OpenStreetMap contributors (ODbL), API 도구를 켰을 때만.
 - 자기 편각: NOAA/NCEI World Magnetic Model 2025.

@@ -5,8 +5,9 @@ import type { Chat } from '../store/chats';
 import type { SettingsTab } from './SettingsScreen';
 import { L, useLang } from '../i18n';
 import { C } from './theme';
+import { appName, SLOGAN } from '../brand';
 
-// 왼쪽 메뉴: 새 채팅, 채팅 목록, 설정(기본·센서·권한·메모리), 완전 종료
+// 왼쪽 메뉴: 새 채팅, 채팅 목록, 설정(기본·도구·센서·권한·메모리), 완전 종료
 
 interface Props {
   visible: boolean;
@@ -38,7 +39,8 @@ export function ChatDrawer(p: Props) {
         <View style={[s.panel, { paddingTop: insets.top + 14, paddingBottom: insets.bottom + 10 }]}>
           <View style={s.brand}>
             <View style={{ flex: 1 }}>
-              <Text style={s.brandTitle}>{L('마이마이AI', 'MyMyAI')}</Text>
+              <Text style={s.brandTitle}>{appName()}</Text>
+              <Text style={s.brandSlogan}>{SLOGAN}</Text>
               <Text style={s.brandSub}>{p.modelName} · {L('기기 안에서 실행', 'Runs on device')}</Text>
             </View>
             {p.onQuit ? (
@@ -90,6 +92,8 @@ export function ChatDrawer(p: Props) {
             {(
               [
                 ['model', L('기본', 'General')],
+                ['tools', L('도구', 'Tools')],
+                ['api', L('API 도구', 'API tools')],
                 ['sensors', L('센서·권한', 'Sensors & permissions')],
                 ['memory', L('메모리', 'Memory')],
               ] as [SettingsTab, string][]
@@ -125,6 +129,7 @@ const s = StyleSheet.create({
   quit: { borderWidth: 1, borderColor: C.border, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
   quitText: { color: C.bad, fontSize: 13, fontWeight: '700' },
   brandTitle: { color: C.text, fontSize: 20, fontWeight: '700' },
+  brandSlogan: { color: C.accent, fontSize: 13, fontWeight: '600', marginTop: 1 },
   brandSub: { color: C.good, fontSize: 12, marginTop: 2 },
   newBtn: { backgroundColor: C.accent, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
   newText: { color: '#fff', fontSize: 15, fontWeight: '700' },

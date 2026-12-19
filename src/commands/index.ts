@@ -12,3 +12,4 @@ import './camera';
 import './flashlight';
 import './draw';
 import './geo';
+import './api'; // API 도구(메뉴 > API 도구, 기본 꺼짐)

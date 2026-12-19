@@ -27,12 +27,12 @@ const NAMES = new Proxy({} as Record<ReadableSensor | ExtraSensor, string>, {
 register<{ sensor: ReadableSensor | ExtraSensor; seconds?: number }>({
   name: 'sensor_read',
   description:
-    '센서 값을 한 번 측정한다. accelerometer=흔들림·움직임, gyroscope=회전 속도, magnetometer=자기장 세기, barometer=기압·고도, light=주변 밝기, rotation_vector=폰 자세, sound=주변 소리 크기(마이크, seconds초 동안. 녹음은 저장 안 함), proximity=화면 위쪽이 가려졌는지(주머니·손). 예: "여기 밝기 어때?", "기압 몇이야?", "자기장 세기 재줘", "여기 시끄러워?"→sound',
+    'Measures a sensor value once. accelerometer = shaking and movement, gyroscope = rotation speed, magnetometer = magnetic field strength, barometer = air pressure and altitude, light = ambient brightness, rotation_vector = phone orientation, sound = ambient loudness (microphone for seconds; nothing is recorded), proximity = whether the top of the screen is covered (pocket, hand). Examples: "how bright is it here?", "what\'s the air pressure?", "measure the magnetic field", "is it noisy here?" -> sound',
   parameters: {
     type: 'object',
     properties: {
-      sensor: { type: 'string', enum: ALL, description: '측정할 센서' },
-      seconds: { type: 'number', minimum: 1, maximum: 10, description: 'sound일 때 몇 초 잴지(기본 3)' },
+      sensor: { type: 'string', enum: ALL, description: 'Sensor to measure' },
+      seconds: { type: 'number', minimum: 1, maximum: 10, description: 'For sound: seconds to measure (default 3)' },
     },
     required: ['sensor'],
   },
@@ -50,7 +50,7 @@ register<{ sensor: ReadableSensor | ExtraSensor; seconds?: number }>({
       if (!r) return { ok: false, error: L('소리 크기를 재지 못했어요.', "Couldn't measure the sound level.") };
       return {
         ok: true,
-        data: { sensor, avgDb: r.avg, maxDb: r.max, minDb: r.min, level: soundLabel(r.avg), seconds: sec, note: '보정 안 된 대략값(±10dB)' },
+        data: { sensor, avgDb: r.avg, maxDb: r.max, minDb: r.min, level: soundLabel(r.avg), seconds: sec, note: 'uncalibrated rough value (±10dB)' },
         card: { title: L('🎤 소리 크기', '🎤 Sound level'), lines: [L(`평균 약 ${r.avg}dB · ${soundLabel(r.avg)}`, `Average about ${r.avg} dB · ${soundLabel(r.avg)}`), L(`최대 ${r.max}dB · 최소 ${r.min}dB (${sec}초)`, `Max ${r.max} dB · Min ${r.min} dB (${sec}s)`)], note: L('대략값이에요. 녹음은 저장하지 않아요', 'Approximate. Nothing is recorded or saved') },
       };
     }
@@ -59,7 +59,7 @@ register<{ sensor: ReadableSensor | ExtraSensor; seconds?: number }>({
       if (!r) return { ok: false, error: L('근접 센서를 읽지 못했어요. 이 폰에 없거나 앱이 지원하지 않는 방식일 수 있어요.', "Couldn't read the proximity sensor. This phone may not have one, or it may work in a way the app doesn't support.") };
       return {
         ok: true,
-        data: { sensor, near: r.near, distanceCm: r.distance, note: '대부분 폰은 가까움/멀어짐 두 값만 줌' },
+        data: { sensor, near: r.near, distanceCm: r.distance, note: 'most phones report only near/far' },
         card: { title: L('✋ 근접 센서', '✋ Proximity sensor'), lines: [r.near ? L('가려져 있어요(가까움)', 'Covered (near)') : L('가려지지 않았어요(멀어짐)', 'Not covered (far)'), `${L('값', 'Value')} ${r.distance}cm`] },
       };
     }

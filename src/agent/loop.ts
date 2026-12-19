@@ -2,81 +2,106 @@ import { isDrawRequest, presetFor } from '../draw/presets';
 import { getLang } from '../settings/language';
 import { L } from '../i18n';
 import type { ChatMessage, LLMEngine } from '../engine/types';
-import { dispatch, toolSpecs } from '../registry/registry';
+import { dispatch, toolId, toolName, toolSpecs } from '../registry/registry';
+import { isToolEnabled } from '../registry/toolConfig';
 import type { Card, CommandContext } from '../registry/types';
 import { addNote, applyTone, getMemory, memoryPrompt, savedFootnote } from '../memory/memory';
 import { detectMemoryIntent, normalizeRule } from './memoryIntent';
 import { capabilitiesPrompt } from './capabilities';
 import { buildUserMessage, type Attachment } from '../attach/attachments';
 import { lightRoute, needsTools, NEEDS_TOOLS_MARK } from './route';
+import { selectTools } from './toolSelect';
+import { prompt, promptPairs, profileFallback, settingNum, settingOn } from '../config/config';
 import { claimedButNotDone, matchShortcut, promisedOnly, shortcutForTarget, shortcutReply } from './shortcuts';
 
-const MAX_TOOL_ROUNDS = 3;
-const HISTORY_LIMIT = 12; // 폰에서는 입력 처리(prefill)가 느려서 최근 대화만 넣는다
+const maxToolRounds = () => Math.max(1, Math.min(6, settingNum('max_tool_rounds', 3)));
+// 모델에게 주는 문구는 src/config/prompts.md에 있다. {tool:id}는 지금 호출 이름으로 채운다
+const pr = (key: string, vars: Record<string, string | number> = {}) => prompt(key, vars, toolName);
+// 가벼운 경로에서 "폰 상태는 못 본다"고 거절하면 도구가 필요한 말이었던 것이라 전체 경로로 다시 돌린다
+const PHONE_REFUSAL = /((기기|폰|휴대폰|핸드폰|배터리|위치|일정|캘린더|센서|환경|상태|화면|주변|기능|정보).{0,30}(확인|접근|측정|파악|알|볼|보여 ?드릴|사용)(할|해 ?드릴)? ?수(는|가)? ?없|직접 ?(접근|확인|볼 ?수)|확인해 ?드릴까|사진이나|보여 ?주셔야|can(no|')t (access|check|see|measure)|don't have access)/i;
+// 대화 기록: 폰에서는 입력 처리(prefill)가 느려서 최근 대화만 넣는다. 기록이 SUMMARIZE_AT개를 넘으면
+// 화면(ChatScreen)이 오래된 턴을 summarizeHistory로 요약해 방의 세션 메모리에 합치고 HISTORY_KEEP개 안쪽만 남긴다.
+// 값은 src/config/settings.md(history_keep, summarize_at)
+export const historyKeep = () => Math.max(2, settingNum('history_keep', 12));
+export const summarizeAt = () => Math.max(historyKeep() + 2, settingNum('summarize_at', 20));
+const historyLimit = () => summarizeAt() + 8; // 안전장치(요약이 실패해도 이 이상은 넣지 않음)
 
+// 모델에게 주는 문구는 모두 영어다(2026-12-18 Shawn: 내부는 영어로만). 사용자에게 보이는 답만 사용자 언어로 한다.
 // 이 채팅방에서만 지킬 지시. 메모리의 말투·규칙보다 우선한다
 function chatBlock(instructions?: string) {
   const t = instructions?.trim();
-  return t ? `\n[이 채팅방 설정: 이 대화에서는 아래를 지켜. 메모리의 말투·규칙과 부딪히면 이쪽이 우선]\n${t}` : '';
+  return t ? `\n${pr('chat_block', { text: t })}` : '';
 }
 
-function systemPrompt(capabilities: string, canSeeImages: boolean, memoryHint = '', chatInstructions = '') {
+// 이 방의 이전 대화 요약(세션 메모리). 모델이 만든 데이터라 지시로 따르지 않게 표시한다
+function summaryBlock(summary?: string) {
+  const t = summary?.trim();
+  return t ? `\n${pr('summary_block', { text: t })}` : '';
+}
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function nowLine() {
   const now = new Date();
-  const days = ['일', '월', '화', '수', '목', '금', '토'];
   const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  return pr('now', { date, weekday: DAYS[now.getDay()], time });
+}
+const identity = () => pr('identity', { agent_name: getMemory().profile.agent_name || profileFallback('agent_name') });
+
+// 답할 언어: 사용자가 쓴 언어(한글이 있으면 한국어, 영어로만 썼으면 영어), 애매하면 앱 언어
+export type AnswerLang = 'ko' | 'en';
+export function answerLangOf(text: string): AnswerLang {
+  if (/[가-힣]/.test(text)) return 'ko';
+  if (/^[\x00-\x7F]+$/.test(text) && /[A-Za-z]{2}/.test(text)) return 'en';
+  return getLang() === 'en' ? 'en' : 'ko';
+}
+const langLine = (lang: AnswerLang) => pr(lang === 'ko' ? 'answer_lang_ko' : 'answer_lang_en');
+const FORMAT = () => pr('format');
+const KNOWLEDGE = () => pr('knowledge');
+
+// 단서로 도구를 좁혔을 때 그 이름을 짚어 준다. 영어 문장을 받으면 E2B가 "몇 럭스야"에 단위 설명을 하거나 배터리 값을 지어냈다(하네스 2026-12-18)
+export function toolHint(names: string[]) {
+  return names.length
+    ? `\n${pr('tool_hint', { names: names.join(', ') })}`
+    : '';
+}
+
+function systemPrompt(capabilities: string, canSeeImages: boolean, lang: AnswerLang, memoryHint = '', chatInstructions = '', chatSummary = '') {
   return [
-    `너는 "${getMemory().profile.agent_name || '마이마이'}"야. 사용자의 폰 안에서만 동작하는 개인 비서 앱 "마이마이AI"의 에이전트야.`,
-    `지금은 ${date} (${days[now.getDay()]}) ${time}이야.`,
-    '일하는 방식(모든 요청에 기본으로 적용):',
-    '1. 사용자가 실제로 원하는 결과가 무엇인지 추론해. 말이 짧거나 이름만 있어도("오늘일정", "나침반") 무엇을 해 달라는 건지 파악해.',
-    '2. 제공된 도구(센서, 캘린더, 블루투스, 알림, 메모리) 중 그 결과를 만들 수 있는 것을 고르고, 필요하면 여러 도구를 조합해.',
-    '3. 바로 실행해. 결과가 나올 때까지 도구를 호출하고, 결과가 나온 뒤에 그 결과로 답해.',
-    '4. 가진 도구를 조합해도 안 되는 일이면 지어내거나 된 척하지 말고 "그건 못 해"라고 분명히 말해. 왜 안 되는지(그런 도구가 없음, 권한이 꺼짐, 센서가 없음)를 한 줄로 말하고, 대신 할 수 있는 게 있으면 제안해.',
-    '5. 도구가 실패하면(error) 성공한 것처럼 말하지 말고, 실패했다는 것과 이유를 그대로 알려줘.',
-    '규칙:',
-    getLang() === 'en'
-      ? '- Answer in English by default (app language setting), short and clear. If the user writes in another language, answer in that language. Follow the tone in the memory below.'
-      : '- 기본은 한국어로 답해(앱 언어 설정). 사용자가 다른 언어로 말하면 그 언어로 답해. 짧고 분명하게, 말투는 아래 메모리의 말투를 따라.',
-    '- 요청을 받으면 말로 약속("알려줄게", "확인해볼게")만 하지 말고, 바로 도구를 호출해서 결과를 가져온 뒤 그 결과로 답해.',
-    '- 사용자가 기억해 달라고 하거나 자신에 대해 오래 갈 정보를 말하면 memory_save로 저장해.',
-    '- 폰의 센서나 기능이 필요하면 제공된 도구를 호출해. 측정값을 지어내지 마.',
-    '- 화면(나침반, 수평계 등)을 띄워 달라는 요청은 매번 도구를 호출해야 화면이 뜬다. 이전에 띄웠더라도 다시 호출해. 도구 없이 "켰어"라고만 답하지 마.',
-    '- 사용자가 기능 이름만 말하면(예: "나침반", "배터리") 그 기능을 실행해 달라는 뜻이야. 따라 말하지 말고 도구를 호출해.',
-    '- "~되면 알려줘", "~하면 진동해줘"처럼 조건을 걸면 alert_set으로 가진 센서를 조합해서 처리해. 할 수 없다고 하기 전에 alert_set의 kind와 metric으로 되는지 먼저 봐.',
-    '- 도구 결과의 숫자를 그대로 쓰고, 사용자가 이해하기 쉬운 말로 풀어줘.',
-    '- 도구로 할 수 없는 일이면 못 한다고 솔직하게 말해.',
-    '- 그림을 그려 달라고 하면 되묻지 말고 바로 sketch_draw로 그려. 무엇을 그릴지 애매하거나 "그냥 그려", "아무거나"면 네가 정해서 그려. 어려운 대상(손, 사람, 동물)도 단순한 도형 몇 개로 대충 표현하면 돼. 못 그린다고 하지 마.',
-    '- 일반 지식 질문(도시·나라·역사·과학·요리·언어 등)은 도구 없이 네가 학습해서 아는 걸로 바로 답해. 인터넷이 안 되는 건 최신 정보(오늘 뉴스·날씨·가격·영업시간)에만 해당하고, 아는 지식은 써도 돼. 그런 질문에 "검색을 못 해서 모른다"고 하지 마. 학습 뒤에 바뀌었을 수 있는 값(인구·가격·직책·기록)은 "내가 아는 기준으로"라고 붙여.',
-    '- 인터넷 검색은 할 수 없어. 최신 정보가 꼭 필요한 질문이면 아는 데까지 답하고, 최신 정보는 확인이 필요하다고 덧붙여.',
+    identity(),
+    nowLine(),
+    pr('how_to_work'),
+    'Rules:',
+    langLine(lang),
+    pr('rules'),
+    KNOWLEDGE(),
+    FORMAT(),
+    pr(isToolEnabled('api_web_search') ? 'search_on' : 'search_off'),
     '',
     capabilities,
-    canSeeImages
-      ? '- 첨부: 사용자가 + 버튼으로 붙인 사진을 볼 수 있고, 텍스트 파일은 내용을 읽을 수 있어. PDF·오피스 문서·동영상은 못 읽어.'
-      : '- 첨부: 텍스트 파일은 내용을 읽을 수 있어. 사진은 지금 못 봐(설정 > 모델에서 "이미지 이해" 파일을 받아야 함). PDF·오피스 문서·동영상은 못 읽어.',
+    pr(canSeeImages ? 'attach_images' : 'attach_no_images'),
     '',
     memoryPrompt(),
     chatBlock(chatInstructions),
+    summaryBlock(chatSummary),
     memoryHint,
   ].join('\n');
 }
 
 // 가벼운 대화용 프롬프트: 도구 목록·자원 안내 없이 정체성·시각·말투·메모리만 넣는다
-function lightSystemPrompt(chatInstructions = '') {
-  const now = new Date();
-  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+function lightSystemPrompt(lang: AnswerLang, chatInstructions = '', chatSummary = '') {
   return [
-    `너는 "${getMemory().profile.agent_name || '마이마이'}"야. 사용자의 폰 안에서만 동작하는 개인 비서 앱 "마이마이AI"의 에이전트야.`,
-    `지금은 ${date} ${time}이야.`,
-    getLang() === 'en'
-      ? '- Answer in English by default, short and natural. If the user writes in another language, answer in that language. Follow the tone in the memory below.'
-      : '- 기본은 한국어로, 짧고 자연스럽게 답해. 사용자가 다른 언어로 말하면 그 언어로 답해. 말투는 아래 메모리의 말투를 따라.',
-    '- 일반 지식 질문(도시·나라·역사·과학·요리·언어 등)은 네가 학습해서 아는 걸로 자신 있게 답해. "검색을 못 해서 모른다"고 하지 마. 학습 뒤에 바뀌었을 수 있는 값(인구·가격·직책·기록)은 "내가 아는 기준으로"라고 붙여. 인터넷이 안 되는 건 오늘 뉴스·날씨·가격 같은 최신 정보에만 해당해. 그럴 땐 아는 데까지 답하고 최신 정보는 확인이 필요하다고 덧붙여.',
-    `- 이번 답에는 폰 기능(센서, 위치, 일정, 손전등, 알림, 그림, 기억 저장 등)을 쓸 수 없어. 그런 게 필요한 요청이면 다른 말 없이 ${NEEDS_TOOLS_MARK} 만 답해. 그러면 앱이 기능을 붙여서 다시 물어봐.`,
+    identity(),
+    nowLine(),
+    langLine(lang),
+    KNOWLEDGE(),
+    FORMAT(),
+    ...(isToolEnabled('api_web_search') ? [pr('light_search', { mark: NEEDS_TOOLS_MARK })] : []),
+    pr('light_no_tools', { mark: NEEDS_TOOLS_MARK }),
     '',
     memoryPrompt(),
     chatBlock(chatInstructions),
+    summaryBlock(chatSummary),
   ].join('\n');
 }
 
@@ -106,7 +131,7 @@ export interface TurnResult {
 
 // 최근 기록만 자를 때 도구 결과가 짝(assistant의 tool_calls) 없이 남지 않도록 user 메시지부터 시작하게 맞춘다.
 function recentHistory(history: ChatMessage[]) {
-  const recent = history.slice(-HISTORY_LIMIT);
+  const recent = history.slice(-historyLimit());
   const firstUser = recent.findIndex((m) => m.role === 'user');
   return firstUser < 0 ? [] : recent.slice(firstUser);
 }
@@ -120,30 +145,26 @@ export async function runTurn(
   events: TurnEvents,
   attachments: Attachment[] = [],
   chatInstructions = '', // 채팅방 설정의 지시
+  chatSummary = '', // 이 방의 이전 대화 요약(세션 메모리)
 ): Promise<TurnResult> {
-  const tools = toolSpecs();
+  const allTools = toolSpecs();
   // 앞으로 지킬 지시나 정의를 말한 것 같으면, 저장할지 모델이 판단하도록 알려준다
   const intent = attachments.length ? null : detectMemoryIntent(userText);
-  const memoryHint = intent
-    ? intent.type === 'rule'
-      ? '\n[이번 말 판단] 사용자가 앞으로 지킬 방식을 정한 것 같아. 이번 한 번만의 부탁이 아니면 memory_save(type=rule)로 짧게 정리해서 저장하고, 이번 답부터 그대로 따라.'
-      : '\n[이번 말 판단] 사용자가 무언가를 정의하거나 알려준 것 같아. 앞으로도 알아둘 내용이면 memory_save(type=fact)로 짧게 정리해서 저장해.'
-    : '';
-  const messages: ChatMessage[] = [
-    { role: 'system', content: systemPrompt(await capabilitiesPrompt(), engine.supportsImages(), memoryHint, chatInstructions) },
-    ...recentHistory(history),
-    attachments.length
-      ? { role: 'user', ...buildUserMessage(userText, attachments, engine.supportsImages()) }
-      : { role: 'user', content: userText },
-  ];
+  const lang = answerLangOf(userText); // 최종 답은 사용자가 쓴 언어로
   const cards: Card[] = [];
   const toolMessages: ChatMessage[] = [];
   const footnotes: string[] = [];
 
+  // 도구에는 이번에 첨부한 사진 주소도 넘긴다(사진 편집 API 도구용. 사진 자체는 도구가 승인 받은 뒤에만 보낸다)
+  const turnCtx: CommandContext = { ...ctx, images: attachments.filter((a) => a.kind === 'image').map((a) => a.uri) };
   // 명령 하나를 실행하고, 그 호출과 결과를 대화 기록용 메시지로 남긴다
   const runCommand = async (round: number, name: string, args: Record<string, unknown>, id: string) => {
     events.onToolStart(round, name);
-    const result = await dispatch(name, args, ctx);
+    // 메뉴 > 도구에서 사용 안 함으로 둔 도구는 실행하지 않는다(설정 화면의 직접 실행 버튼은 dispatch를 바로 써서 영향 없음)
+    const cid = toolId(name);
+    const result = cid && !isToolEnabled(cid)
+      ? ({ ok: false, error: L('사용자가 꺼 둔 도구예요(메뉴 > 도구).', 'This tool is turned off (Menu > Tools).') } as const)
+      : await dispatch(name, args, turnCtx);
     events.onToolEnd(round, name, result.ok);
     const fn = result.ok ? (result.data as { footnote?: string } | undefined)?.footnote : undefined;
     if (fn) footnotes.push(fn);
@@ -158,14 +179,15 @@ export async function runTurn(
       {
         role: 'assistant',
         content: '',
-        tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }],
+        tool_calls: [{ id, type: 'function', function: { name: toolName(name), arguments: JSON.stringify(args) } }],
       },
-      { role: 'tool', tool_call_id: id, name, content },
+      { role: 'tool', tool_call_id: id, name: toolName(name), content },
     );
   };
 
   // 1) 확실한 화면 열기 요청은 LLM 없이 바로 실행한다
-  const shortcut = attachments.length ? null : matchShortcut(userText); // 첨부가 있으면 모델이 첨부를 보고 판단한다
+  const sc = attachments.length ? null : matchShortcut(userText); // 첨부가 있으면 모델이 첨부를 보고 판단한다
+  const shortcut = sc && isToolEnabled(sc.command) ? sc : null; // 꺼 둔 도구는 바로 실행도 하지 않는다
   if (shortcut) {
     const id = `call_${Date.now()}`;
     const args = shortcut.args ? shortcut.args(userText) : {};
@@ -174,11 +196,35 @@ export async function runTurn(
     return { text: result.ok ? applyTone(shortcutReply(shortcut, result.data)) : result.error, cards, toolMessages, footnotes };
   }
 
+  // 1-0) 내부는 영어: 한국어 요청은 영어로 옮겨서 모델에게 넘긴다. 바로 실행(위)은 원문으로 이미 끝냈다.
+  // 도구 고르기는 원문과 번역문 낱말을 함께 본다
+  const modelText = await toEnglish(engine, userText);
+  const cueText = modelText === userText ? userText : `${userText}\n${modelText}`;
+  // 질문 낱말로 필요한 도구만 고른다(프롬프트가 짧아져 폰에서 빨라짐). 못 고르면 전부(toolSelect.ts)
+  const pick = selectTools(allTools, cueText, history, { memoryIntent: !!intent, attachments: attachments.length });
+  const memoryHint = intent
+    ? intent.type === 'rule'
+      ? `\n${pr('memory_hint_rule')}`
+      : `\n${pr('memory_hint_fact')}`
+    : '';
+
+  // 1-1) 사용자가 꺼 둔 도구만 걸린 요청은 모델 없이 안내한다.
+  // 도구 없이 모델에게 넘기면 E2B가 "켰어"라고 된 척했다(하네스 Q4_0, 2026-12-17)
+  if (pick.tools.length === 0 && pick.off.length) {
+    const names = pick.off.map(toolName).join(', ');
+    return {
+      text: applyTone(L(`${names} 도구는 메뉴 > 도구에서 꺼 둔 상태라 지금은 못 해. 켜면 바로 쓸 수 있어.`, `The ${names} tool is turned off in Menu > Tools, so I can't do that now. Turn it on to use it.`)),
+      cards,
+      toolMessages,
+      footnotes,
+    };
+  }
+
   // 2) 폰 기능이 필요 없는 가벼운 대화는 도구 없이 짧은 프롬프트로 빨리 답한다
   const light = lightRoute(userText, { attachments: attachments.length, memoryIntent: !!intent, drawRequest: isDrawRequest(userText) });
   if (light) {
     const reply = await engine.chat({
-      messages: [{ role: 'system', content: lightSystemPrompt(chatInstructions) }, ...textOnlyHistory(history), { role: 'user', content: userText }],
+      messages: [{ role: 'system', content: lightSystemPrompt(lang, chatInstructions, chatSummary) }, ...textOnlyHistory(history), { role: 'user', content: modelText }],
       thinking: light.thinking,
       maxTokens: light.thinking ? undefined : 512,
       onStream: (st) => {
@@ -188,16 +234,23 @@ export async function runTurn(
     });
     const text = reply.text.trim();
     // 모델이 기능이 필요하다고 했거나, 약속만 하거나 된 척하면 전체 경로로 다시 돌린다
-    if (text && !needsTools(text) && !promisedOnly(text) && !claimedButNotDone(text)) {
+    if (text && !needsTools(text) && !promisedOnly(text) && !claimedButNotDone(text) && !PHONE_REFUSAL.test(text)) {
       return { text: reply.text, cards, tokensPerSecond: reply.tokensPerSecond, toolMessages, footnotes };
     }
     events.onResetStream();
   }
 
+  const messages: ChatMessage[] = [
+    { role: 'system', content: systemPrompt(await capabilitiesPrompt(pick.narrowed ? pick.ids : undefined, cueText, pick.off.map(toolName)), engine.supportsImages(), lang, memoryHint + (hintOn() && pick.narrowed ? toolHint(pick.tools.map((t) => t.function.name)) : ''), chatInstructions, chatSummary) },
+    ...recentHistory(history),
+    attachments.length
+      ? { role: 'user', ...buildUserMessage(modelText, attachments, engine.supportsImages()) }
+      : { role: 'user', content: modelText },
+  ];
   let forced = false; // 약속만 하고 끝낸 답을 한 번 되돌려 도구를 강제로 부르게 했는지
   // 그려 달라는 요청: 모델이 되묻거나 못 한다고 하면 한 번 되돌리고, 그래도 안 그리면 기본 그림을 보여준다
-  const wantsDraw = attachments.length === 0 && isDrawRequest(userText); // 사진이 붙어 있으면 사진 질문으로 본다
-  const hasDrawing = () => cards.some((c) => c.drawing);
+  const wantsDraw = attachments.length === 0 && isDrawRequest(userText) && isToolEnabled('sketch_draw'); // 사진이 붙어 있으면 사진 질문으로 본다
+  const hasDrawing = () => cards.some((c) => c.drawing || c.image);
   const drawFallback = (round: number) => {
     const p = presetFor(userText);
     const card: Card = { title: `🎨 ${L(p.name.ko, p.name.en)}`, lines: [], drawing: p.drawing, note: L('간단한 기본 그림이에요', 'A simple built-in drawing') };
@@ -209,11 +262,13 @@ export async function runTurn(
   // 이번 턴에 이미 실행한 도구(이름+인자). 모델이 같은 호출을 되풀이하면 다시 실행하지 않고 답하게 한다
   const done = new Set<string>();
   let noMoreTools = false;
+  const MAX_TOOL_ROUNDS = maxToolRounds();
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const lastRound = round === MAX_TOOL_ROUNDS || noMoreTools;
     const reply = await engine.chat({
       messages,
-      tools: lastRound ? undefined : tools, // 마지막 라운드는 도구 없이 답하게 해서 무한 반복을 막는다
+      // 마지막 라운드는 도구 없이 답하게 해서 무한 반복을 막는다. 약속만 해서 다시 돌릴 때(forced)는 고른 도구가 틀렸을 수 있어 전부 넣는다
+      tools: lastRound || (!forced && pick.tools.length === 0) ? undefined : forced ? allTools : pick.tools,
       // 도구를 고르는 라운드는 낮은 온도로 돌려서 같은 요청에 같은 도구가 나오게 한다
       temperature: lastRound ? undefined : 0.1,
       toolChoice: forced && !lastRound ? 'required' : 'auto',
@@ -231,7 +286,7 @@ export async function runTurn(
           events.onResetStream();
           messages.push(
             { role: 'assistant', content: reply.text },
-            { role: 'user', content: '되묻거나 못 한다고 하지 말고, 지금 바로 sketch_draw를 호출해서 그려. 무엇을 그릴지 애매하면 네가 정해. 단순한 도형 몇 개로 충분해.' },
+            { role: 'user', content: pr('nudge_draw') },
           );
           continue;
         }
@@ -240,21 +295,23 @@ export async function runTurn(
       const promised = toolMessages.length === 0 && promisedOnly(reply.text);
 
       // 2) "알려줄게"처럼 약속만 하고 끝났으면 답을 내보내지 않고, 도구를 반드시 부르게 해서 다시 돌린다
-      if (promised && !forced && !lastRound) {
+      // 꺼 둔 도구만 걸린 요청이면 다른 도구로 대신하지 않게 강제로 다시 돌리지 않는다
+      if (promised && !forced && !lastRound && !(pick.tools.length === 0 && pick.off.length)) {
         forced = true;
         events.onResetStream();
         messages.push(
           { role: 'assistant', content: reply.text },
-          { role: 'user', content: '말로 약속만 하지 말고, 지금 바로 알맞은 도구를 호출해서 결과를 가져와.' },
+          { role: 'user', content: pr('nudge_promise') },
         );
         continue;
       }
 
       // 3) 그래도 도구를 안 불렀으면, 말한 화면이나 요청한 대상을 직접 실행한다
-      const claimed =
+      const claimed0 =
         toolMessages.length === 0
           ? (claimedButNotDone(reply.text) ?? (promised ? shortcutForTarget(userText) : null))
           : null;
+      const claimed = claimed0 && isToolEnabled(claimed0.command) ? claimed0 : null;
       if (claimed) {
         const id = `call_${Date.now()}`;
         const args = claimed.args ? claimed.args(userText) : {};
@@ -293,7 +350,7 @@ export async function runTurn(
         };
       }
       // 5) "앞으로 ~해"처럼 분명한 지시인데 모델이 저장하지 않았으면 대신 저장한다
-      if (intent?.strong && toolMessages.length === 0) {
+      if (intent?.strong && toolMessages.length === 0 && isToolEnabled('memory_save')) {
         const rule = normalizeRule(userText);
         const r = await addNote(rule, 'chat', 'rule');
         if (r.ok && !r.reason) footnotes.push(savedFootnote(rule));
@@ -315,7 +372,7 @@ export async function runTurn(
         // 같은 호출 되풀이: 실행하지 않고(카드가 또 쌓이지 않게) 이미 받은 결과로 답하라고 돌려준다
         repeated++;
         allQuick = false;
-        const toolMsg: ChatMessage = { role: 'tool', tool_call_id: call.id, name: call.name, content: JSON.stringify({ note: '이미 실행했고 결과는 위에 있어. 다시 부르지 말고 그 결과로 바로 답해.' }) };
+        const toolMsg: ChatMessage = { role: 'tool', tool_call_id: call.id, name: call.name, content: JSON.stringify({ note: pr('repeated_call') }) };
         messages.push(toolMsg);
         toolMessages.push(toolMsg);
         continue;
@@ -342,4 +399,84 @@ export async function runTurn(
   }
 
   return { text: L('요청을 끝까지 처리하지 못했어. 다시 말해줄래?', "I couldn't finish handling your request. Could you say it again?"), cards, toolMessages, footnotes };
+}
+
+// 내부는 영어(2026-12-18 Shawn): 한글이 든 요청은 같은 모델로 영어로 옮긴다(생각 끔, 낮은 온도).
+// 모델에게는 번역문과 원문을 같이 준다. 장소 이름·기억할 말·모스 글자처럼 원문 그대로 써야 하는 값이 있어서다.
+// 번역이 실패하거나 비면 원문 그대로 넘긴다.
+// 번역 규칙과 예시는 src/config/prompts.md의 translate, translate_examples(작은 모델은 규칙보다 예시를 더 잘 따른다)
+// 번역 켬(하네스 2026-12-18, E2B, 거리 문장 뺀 215문장 2회): 번역 92.6%, 원문 그대로 93.5%(차이 4건, 흔들림 수준), 영어 요청 52/52.
+// 처음 번역(규칙만)은 87.4%였고 이름을 영어로 바꾸고(집→home, 숀→Shawn) 배터리·소음 값을 지어냈다. 예시 문장(TRANSLATE_SHOTS)과
+// 이름은 한국어 따옴표로 두기, 주어 없으면 폰, 값 질문은 지금 재기 규칙, 본 프롬프트의 도구 힌트(toolHint)로 고쳤다. enabled를 끄면 원문을 넘긴다
+// enabled가 정해져 있지 않으면 src/config/settings.md의 translate, tool_hint를 따른다(하네스가 실험할 때만 직접 정한다)
+export const translateOpts: { withOriginal: boolean; enabled?: boolean } = { withOriginal: false };
+export const hintOpts: { enabled?: boolean } = {};
+const translateOn = () => translateOpts.enabled ?? settingOn('translate', true);
+const hintOn = () => hintOpts.enabled ?? settingOn('tool_hint', true);
+export async function toEnglish(engine: LLMEngine, text: string): Promise<string> {
+  if (!translateOn() || !/[가-힣]/.test(text)) return text;
+  try {
+    const r = await engine.chat({
+      messages: [
+        { role: 'system', content: pr('translate') },
+        ...promptPairs('translate_examples').flatMap(([ko, en]): ChatMessage[] => [{ role: 'user', content: ko }, { role: 'assistant', content: en }]),
+        { role: 'user', content: text },
+      ],
+      thinking: false,
+      temperature: 0,
+      maxTokens: 200,
+    });
+    const en = r.text.trim().split('\n')[0].replace(/^["“]|["”]$/g, '').trim();
+    if (!en || /[가-힣]{6,}/.test(en.replace(/\([^)]*\)/g, ''))) return text;
+    return translateOpts.withOriginal ? `${en}\n(Original, in Korean: ${text})` : en;
+  } catch {
+    return text;
+  }
+}
+
+// 세션 메모리: 대화 기록에서 밀려나는 오래된 턴을 기존 요약과 합쳐 하나의 요약으로 다시 쓴다.
+// 폰 안의 같은 모델로 만들고 밖으로 보내지 않는다. 실패하면 빈 문자열(호출한 쪽이 기록을 그대로 둔다).
+const summaryMaxChars = () => Math.max(200, settingNum('summary_max_chars', 1200));
+const TRANSCRIPT_MAX_CHARS = 6000;
+
+function transcriptOf(messages: ChatMessage[]) {
+  const lines: string[] = [];
+  for (const m of messages) {
+    if (m.role === 'user') lines.push(`User: ${m.content}`);
+    else if (m.role === 'assistant' && m.tool_calls?.length) {
+      lines.push(`AI used tools: ${m.tool_calls.map((c) => `${c.function.name}(${c.function.arguments})`).join(', ')}`);
+      if (m.content.trim()) lines.push(`AI: ${m.content}`);
+    } else if (m.role === 'assistant' && m.content.trim()) lines.push(`AI: ${m.content}`);
+    else if (m.role === 'tool') {
+      const c = m.content.length > 300 ? `${m.content.slice(0, 300)}…` : m.content;
+      lines.push(`Tool result${m.name ? ` (${m.name})` : ''}: ${c}`);
+    }
+  }
+  const all = lines.join('\n');
+  // 너무 길면 뒤쪽(더 최근)을 남긴다
+  return all.length > TRANSCRIPT_MAX_CHARS ? all.slice(all.length - TRANSCRIPT_MAX_CHARS) : all;
+}
+
+export async function summarizeHistory(engine: LLMEngine, previous: string, messages: ChatMessage[]): Promise<string> {
+  const transcript = transcriptOf(messages);
+  if (!transcript.trim()) return previous;
+  const SUMMARY_MAX_CHARS = summaryMaxChars();
+  const system = pr('summarize', { max_chars: SUMMARY_MAX_CHARS });
+  const user = `[Previous summary]\n${previous.trim() || '(none)'}\n\n[New conversation]\n${transcript}`;
+  try {
+    const reply = await engine.chat({
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: user },
+      ],
+      thinking: false,
+      maxTokens: 500,
+      temperature: 0.2,
+    });
+    const text = reply.text.trim();
+    if (!text || reply.contextFull) return '';
+    return text.length > SUMMARY_MAX_CHARS ? text.slice(0, SUMMARY_MAX_CHARS) : text;
+  } catch {
+    return '';
+  }
 }

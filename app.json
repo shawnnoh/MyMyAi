@@ -5,6 +5,7 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png",
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "com.mymyai.app",
@@ -27,7 +28,12 @@
         "android.permission.BLUETOOTH_CONNECT",
         "android.permission.VIBRATE",
         "android.permission.CAMERA"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "backgroundColor": "#FFF1D6"
+      }
     },
     "plugins": [
       "llama.rn",
@@ -94,6 +100,9 @@
       "eas": {
         "projectId": "727a3212-462f-42de-995b-e3854f6333d5"
       }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
     }
   }
 }

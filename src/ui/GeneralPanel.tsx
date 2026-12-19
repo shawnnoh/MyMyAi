@@ -4,7 +4,8 @@ import { distanceText, getUnitPrefs, getUnits, refreshUnits, setUnitPrefs, syste
 import { getLangPref, refreshLang, setLangPref, systemLang, type LangPref } from '../settings/language';
 import { L, useLang } from '../i18n';
 import { C } from './theme';
-import { GEO_CREDIT } from '../geo/places';
+import { ConfigFilesCard } from './ConfigFilesCard';
+import { appName, SLOGAN } from '../brand';
 
 // 정보·오픈소스 라이선스(NOTICE 내용과 쓰는 라이브러리). Apache 2.0 4(d)에 따라 앱 안에서 읽을 수 있어야 한다.
 // 라이브러리 라이선스는 node_modules의 package.json·LICENSE 파일로 확인(2026-12-17). 의존성을 추가하면 여기도 고친다.
@@ -102,6 +103,7 @@ export function GeneralPanel() {
         </Text>
       </View>
 
+      <ConfigFilesCard />
       <AboutCard />
 
       <Text style={s.footnote}>
@@ -117,7 +119,8 @@ function AboutCard() {
   return (
     <View style={s.card}>
       <Text style={s.title}>{L('정보 · 오픈소스 라이선스', 'About · Open source licenses')}</Text>
-      <Text style={s.body}>MyMyAI (마이마이AI)</Text>
+      <Text style={s.body}>{appName()}</Text>
+      <Text style={s.sub}>{SLOGAN}</Text>
       <Text style={s.sub}>Copyright 2026 Shawn · github.com/shawnnoh/MyMyAi</Text>
       <Text style={s.sub}>{L('앱 코드: Apache License 2.0', 'App code: Apache License 2.0')}</Text>
       <Pressable onPress={() => setOpen(!open)} hitSlop={6}>
@@ -132,7 +135,6 @@ function AboutCard() {
             )}
           </Text>
           <Text style={s.head}>{L('앱에 들어 있는 데이터', 'Bundled data')}</Text>
-          <Text style={s.sub}>• {`${GEO_CREDIT}`}</Text>
           <Text style={s.sub}>• {L('자기 편각: NOAA NCEI World Magnetic Model 2025 (미국 공공 저작물)', 'Magnetic declination: NOAA NCEI World Magnetic Model 2025 (US public domain)')}</Text>
           <Text style={s.head}>{L('모델 (설치 후 받음)', 'Model (downloaded after install)')}</Text>
           <Text style={s.sub}>• Gemma 4 (Google) · Apache-2.0 · {L('Gemma는 Google의 상표예요', 'Gemma is a trademark of Google')}</Text>

@@ -10,6 +10,8 @@ export interface Chat {
   instructions: string; // 이 방에서만 지킬 지시(역할, 말투, 주제 등). 비어 있으면 없음
   created_at: number;
   updated_at: number;
+  summary: string; // 세션 메모리: 이 방에서 밀려난 옛 대화를 모델이 요약한 것. 비어 있으면 없음
+  summary_until: number; // 요약에 들어간 마지막 메시지 행 id. 이 뒤의 행만 대화 기록으로 넘긴다
 }
 
 export const defaultTitle = () => L('새 채팅', 'New chat');
@@ -24,7 +26,7 @@ export async function getChat(id: string): Promise<Chat | null> {
 
 export async function createChat(title = defaultTitle(), instructions = ''): Promise<Chat> {
   const now = Date.now();
-  const chat: Chat = { id: `c${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, title, instructions, created_at: now, updated_at: now };
+  const chat: Chat = { id: `c${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, title, instructions, created_at: now, updated_at: now, summary: '', summary_until: 0 };
   await (await db()).runAsync('INSERT INTO chats (id, title, instructions, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [
     chat.id,
     chat.title,
@@ -33,6 +35,44 @@ export async function createChat(title = defaultTitle(), instructions = ''): Pro
     now,
   ]);
   return chat;
+}
+
+// 새 채팅은 화면에만 띄우고 저장하지 않는다. 첫 메시지를 보낼 때 saveDraft로 저장하고,
+// 아무것도 안 하고 다른 방으로 가면 그대로 사라진다(2026-12-19 Shawn).
+export function draftChat(): Chat {
+  const now = Date.now();
+  return { id: `c${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, title: defaultTitle(), instructions: '', created_at: now, updated_at: now, summary: '', summary_until: 0 };
+}
+
+export async function saveDraft(chat: Chat) {
+  const now = Date.now();
+  await (await db()).runAsync('INSERT OR IGNORE INTO chats (id, title, instructions, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [
+    chat.id,
+    chat.title.trim() || defaultTitle(),
+    chat.instructions.trim(),
+    now,
+    now,
+  ]);
+}
+
+// 예전 빌드가 저장해 둔 빈 방(메시지·지시·요약이 없는 방)을 지운다. 시작할 때 한 번 부른다
+export async function removeEmptyChats() {
+  await (await db()).runAsync(
+    "DELETE FROM chats WHERE instructions = '' AND COALESCE(summary, '') = '' AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation = chats.id)",
+  );
+}
+
+// 마지막으로 대화를 나눈 방(메시지가 있는 방 중 가장 최근). 없으면 null
+export async function lastTalkedChat(): Promise<Chat | null> {
+  return (
+    (await (await db()).getFirstAsync<Chat>(
+      'SELECT c.* FROM chats c WHERE EXISTS (SELECT 1 FROM messages m WHERE m.conversation = c.id) ORDER BY c.updated_at DESC LIMIT 1',
+    )) ?? null
+  );
+}
+
+export async function setChatSummary(id: string, summary: string, until: number) {
+  await (await db()).runAsync('UPDATE chats SET summary = ?, summary_until = ? WHERE id = ?', [summary, until, id]);
 }
 
 export async function updateChat(id: string, patch: Partial<Pick<Chat, 'title' | 'instructions'>>) {

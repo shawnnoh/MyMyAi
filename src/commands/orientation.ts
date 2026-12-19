@@ -12,14 +12,14 @@ const turnTo = (heading: number, target: number) => ((target - heading + 540) % 
 register<{ target?: string }>({
   name: 'compass_open',
   description:
-    '나침반 화면을 띄워 방향을 계속 보여준다. 방향을 "찾거나 맞춰야" 할 때 이걸 쓴다(폰을 돌려 보면서 맞춰야 하니까). ' +
-    'target을 주면 그 방향 표시와 "왼쪽으로 30° 돌리세요" 안내가 뜨고, 맞으면 진동한다. ' +
-    'target에 place_save로 저장한 장소 이름을 주면 GPS로 그 장소 쪽을 가리킨다. ' +
-    '예: "북쪽이 어디야?"→target 북, "남쪽 찾아줘"→target 남, "주차한 데 어느 쪽이야?"→target 주차, "나침반 켜줘"→target 없음',
+    'Opens the compass screen and keeps showing the direction. Use it when the user needs to find or face a direction (they turn the phone while watching). ' +
+    'With target, it marks that direction, shows guidance like "turn left 30°", and vibrates when aligned. ' +
+    'A place name saved with place_save as target points toward that place using GPS. ' +
+    'Examples: "where is north?" -> target N, "find south" -> target S, "주차한 데 어느 쪽이야?" -> target 주차, "open the compass" -> no target',
   parameters: {
     type: 'object',
     properties: {
-      target: { type: 'string', description: '찾을 방향. 북/북동/동/남동/남/남서/서/북서, 0~359 각도, 또는 저장한 장소 이름. 그냥 나침반이면 비움' },
+      target: { type: 'string', description: 'Direction to find: N/NE/E/SE/S/SW/W/NW, 0-359 degrees, or a saved place name. Empty for a plain compass' },
     },
     required: [],
   },
@@ -42,9 +42,9 @@ register<{ target?: string }>({
     }
     if (target && t === null) {
       // 방위가 아니면 저장한 장소인지 본다
-      // 저장한 장소 → 앱 안 지명표의 도시 순으로 찾는다
-      const p = await resolveTarget(target);
-      if (!p) return { ok: false, error: L(`"${target}"이(가) 어느 방향인지 모르겠어요. 북/남/동/서, 각도, 저장한 장소, 또는 도시 이름으로 알려 주세요.`, `I don't know which direction "${target}" is. Give me north/south/east/west, an angle, a saved place, or a city name.`) };
+      // 저장한 장소 → (승인 받고) OpenStreetMap 순으로 찾는다
+      const p = await resolveTarget(target, ctx.confirm);
+      if ('error' in p) return { ok: false, error: p.error };
       if (!(await ensureLocationPermission())) return { ok: false, error: L('장소 방향을 찾으려면 위치 권한이 필요해요.', 'Location permission is needed to find the direction of a place.') };
       const f = await currentFix();
       t = toMagnetic(bearingDeg(f, p), f); // 나침반은 자북 기준. 그 자리의 편각으로 보정
@@ -65,7 +65,7 @@ register<{ target?: string }>({
         ...placeInfo,
         target: label,
         basis: trueNote,
-        note: t === null ? '사용자가 종료할 때까지 화면에 표시됨' : '화면에 목표 방향과 돌릴 방향 안내가 표시됨. 맞으면 진동',
+        note: t === null ? 'Shown on screen until the user closes it' : '화면에 목표 방향과 돌릴 방향 안내가 표시됨. 맞으면 진동',
       },
     };
   },
@@ -74,8 +74,8 @@ register<{ target?: string }>({
 register({
   name: 'compass_read',
   description:
-    '지금 폰 윗부분이 가리키는 방위 "값만" 한 번 잰다. 숫자나 방위 이름이 필요할 때 쓴다. 방향을 찾아야 하면 compass_open을 써. ' +
-    '예: "지금 몇 도야?", "이 창문 어느 방향이야?"(창 쪽으로 폰을 대고), "우리 집 남향이야?"',
+    'Measures once only the bearing the top of the phone points to. Use it when a number or direction name is needed. To find a direction, use compass_open. ' +
+    'Examples: "what heading am I at?", "which way does this window face?" (phone held toward the window), "does my home face south?"',
   parameters: NO_ARGS,
   permission: 'auto',
   platforms: ['android', 'ios'],
@@ -98,7 +98,7 @@ register({
         reference: '자북',
         fieldStrengthMicroTesla: Math.round(s.fieldStrength),
         reliable,
-        hint: reliable ? undefined : '주변 금속이나 자석의 영향이 있을 수 있음. 폰을 8자로 돌려 보정 권장',
+        hint: reliable ? undefined : 'Nearby metal or magnets may affect it. Recommend calibrating by moving the phone in a figure 8',
       },
       card: {
         title: L('🧭 방위 측정', '🧭 Heading'),
@@ -111,21 +111,21 @@ register({
 
 register({
   name: 'level_open',
-  description: '수평계 화면을 띄워 기울기를 계속 보여준다. 예: "수평계 켜줘"',
+  description: 'Opens the level screen and keeps showing the tilt. Example: "open the level"',
   parameters: NO_ARGS,
   permission: 'auto',
   platforms: ['android', 'ios'],
   sensors: ['accelerometer'],
   run: async (_args, ctx) => {
     ctx.openLiveView('level');
-    return { ok: true, reply: L('수평계 켰어.', 'Level is on.'), data: { opened: 'level', note: '사용자가 종료할 때까지 화면에 표시됨' } };
+    return { ok: true, reply: L('수평계 켰어.', 'Level is on.'), data: { opened: 'level', note: 'Shown on screen until the user closes it' } };
   },
 });
 
 register({
   name: 'level_read',
   description:
-    '폰을 올려둔 면의 기울기를 한 번 측정한다. 예: "이 선반 수평 맞아?", "이 경사 몇 도야?"',
+    'Measures once the tilt of the surface the phone is on. Examples: "is this shelf level?", "how steep is this slope?"',
   parameters: NO_ARGS,
   permission: 'auto',
   platforms: ['android', 'ios'],

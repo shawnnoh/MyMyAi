@@ -10,17 +10,17 @@ type Args = { state?: 'on' | 'off' | 'toggle' | 'blink' | 'sos' | 'morse'; count
 register<Args>({
   name: 'flashlight',
   description:
-    '손전등(카메라 플래시)을 켜거나 끄거나 깜빡인다. 예: "플래시 켜줘"→on, "손전등 꺼"→off, "플래시 5번 깜빡여"→blink count 5, ' +
-    '"1초마다 깜빡여"→blink interval_ms 1000, "SOS 보내줘"→sos(끌 때까지 반복), "모스부호로 HELLO"→morse text HELLO(영문·숫자만). 깜빡임은 초당 3번이 최대',
+    'Turns the flashlight (camera flash) on, off, or blinks it. Examples: "turn on the flashlight" -> on, "flashlight off" -> off, "blink 5 times" -> blink count 5, ' +
+    '"blink every second" -> blink interval_ms 1000, "send SOS" -> sos (repeats until turned off), "HELLO in morse" -> morse text HELLO (English letters and digits only). Blinking is at most 3 times per second',
   parameters: {
     type: 'object',
     properties: {
-      state: { type: 'string', enum: ['on', 'off', 'toggle', 'blink', 'sos', 'morse'], description: '기본 toggle. off는 깜빡임도 멈춘다' },
-      count: { type: 'number', description: 'blink 횟수(1~100). 기본 5' },
-      interval_ms: { type: 'number', description: 'blink 한 번(켜짐+꺼짐) 길이 ms. 최소 334, 기본 600' },
-      text: { type: 'string', description: 'morse로 보낼 영문·숫자' },
+      state: { type: 'string', enum: ['on', 'off', 'toggle', 'blink', 'sos', 'morse'], description: 'Required. blink to blink, sos for SOS, morse for Morse code. off also stops blinking' },
+      count: { type: 'number', description: 'Number of blinks (1-100). Default 5' },
+      interval_ms: { type: 'number', description: 'Length of one blink (on+off) in ms. Minimum 334, default 600' },
+      text: { type: 'string', description: 'English letters and digits to send in Morse' },
     },
-    required: [],
+    required: ['state'],
   },
   permission: 'auto',
   platforms: ['android', 'ios'],
