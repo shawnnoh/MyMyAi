@@ -17,6 +17,18 @@ MyMyAI is a personal assistant chatbot that downloads a Gemma 4 model sized for 
 
 Design decisions and principles are in [CLAUDE.md](CLAUDE.md) (in Korean).
 
+## Download
+
+Prebuilt files are on the [Releases page](https://github.com/shawnnoh/MyMyAi/releases/latest).
+
+| Platform | File | Notes |
+|---|---|---|
+| Android (arm64) | `MyMyAI-0.9.0-android-arm64.apk` | Install it directly (allow installs from your browser or file manager). Not on Google Play. |
+| Windows (x64) | `MyMyAI-Setup-0.9.0.exe` | The installer is not code-signed, so Windows shows an "unknown publisher" warning. |
+| iOS | not available | Never built. It needs a Mac and an Apple developer account, and iOS apps cannot be installed from a downloaded file. |
+
+The model is not included. On first run the app downloads Gemma 4 E2B (about 2.8GB) from Hugging Face. Each release lists the SHA-256 of its files.
+
 ## What is in it
 
 **Chat**

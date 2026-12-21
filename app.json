@@ -2,7 +2,7 @@
   "expo": {
     "name": "마이마이AI",
     "slug": "mymyai",
-    "version": "0.1.0",
+    "version": "0.9.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "icon": "./assets/icon.png",

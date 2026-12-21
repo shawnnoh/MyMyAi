@@ -1,6 +1,6 @@
 {
   "name": "mymyai-desktop",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "private": true,
   "description": "MyMyAI for PC (standalone, bundled llama.cpp)",
   "main": "dist/main.js",
