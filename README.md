@@ -10,6 +10,14 @@ The other idea is that it is yours to shape. Almost everything about how it work
 
 MyMyAI is a personal assistant chatbot that downloads a Gemma 4 model sized for your device and runs it **entirely on the phone**. You talk to it, and it uses the phone's hardware (motion sensors, GPS, camera, flashlight, Bluetooth, NFC, Wi-Fi and more). Anything that leaves the device is shown to you first.
 
+<p align="center">
+  <img src="docs/screenshots/chat.png" width="23%" alt="Chat with a battery card and a remembered rule">
+  <img src="docs/screenshots/compass.png" width="23%" alt="Compass panel guiding toward north">
+  <img src="docs/screenshots/tools.png" width="23%" alt="Tools settings with on/off switches">
+  <img src="docs/screenshots/api-confirm.png" width="23%" alt="Approval sheet shown before an API tool sends anything">
+</p>
+<p align="center"><sub>Illustrations drawn from the app's layout and English UI text, with sample content. They are not captures from a device.</sub></p>
+
 - **No server.** After install, the only download is the model file.
 - **No generated code.** The model can only call commands that are registered in the app, by name and arguments.
 - **Customizable.** The defaults are plain Markdown files that you can export, edit and import from inside the app, without rebuilding it.
