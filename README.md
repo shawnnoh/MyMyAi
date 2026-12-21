@@ -1,112 +1,154 @@
-# MyMyAI (마이마이AI)
+# MyMyAI
 
 **Free AI in my pocket**
 
-사양에 맞는 Gemma 4를 받아 **폰 안에서만** 돌아가는 개인 비서 챗봇. 대화로 폰의 하드웨어(센서, GPS, 카메라, 손전등, 블루투스, NFC, Wi-Fi 등)를 쓰고, 무엇이 밖으로 나가는지 전부 보여준다.
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-PayPal-00457C?logo=paypal&logoColor=white)](https://paypal.me/shawnnoh)
 
-- 서버 없음. 설치 후 받는 건 LLM 파일 하나뿐이다.
-- 모델이 코드를 만들지 않는다. 미리 등록된 명령만 이름과 인자로 호출한다.
-- 일반 지식은 모델이 학습한 것으로 답하고, 폰 정보는 도구로 실제 값을 재서 답한다. 인터넷은 최신 정보가 꼭 필요할 때만 쓰는 것으로 설계했고, 지금은 인터넷 기능이 없다.
+We already carry more than enough hardware in our pockets. MyMyAI started from one question: can Gemma 4, running on that hardware alone, be a safe personal AI? And while we were at it, we wanted to put every one of those expensive sensors to work.
 
-설계 결정과 원칙은 [CLAUDE.md](CLAUDE.md)에 있다.
+The other idea is that it is yours to shape. Almost everything about how it works can be customized: the prompts, the tool names and descriptions, which tools are on, the assistant's name and tone, what it remembers, and the rules for each chat.
 
-## 지금 들어 있는 것
+MyMyAI is a personal assistant chatbot that downloads a Gemma 4 model sized for your device and runs it **entirely on the phone**. You talk to it, and it uses the phone's hardware (motion sensors, GPS, camera, flashlight, Bluetooth, NFC, Wi-Fi and more). Anything that leaves the device is shown to you first.
 
-**채팅**
-- 여러 채팅방. 왼쪽 위 메뉴에 채팅 목록과 설정이 있고, 오른쪽 위 +로 새 채팅을 만든다.
-- 채팅방마다 기록과 "이 방에서 지킬 것"(역할, 말투, 주제)을 따로 둔다. 메모리(이름, 말투, 기억한 내용)는 모든 방이 같이 쓴다.
-- 생각 과정을 한 줄로 보여 주고, 도구 결과는 카드로 보여 준다.
-- 가벼운 대화("안녕", 지식 질문)는 도구 목록 없이 짧은 프롬프트로 빨리 답한다.
-- 사진·파일 첨부(+ 버튼). 사진은 이미지 이해 파일(mmproj)을 받았을 때만 모델이 본다.
-- 메모리: "~ 기억해줘", "앞으로 ~해"를 저장하고 설정 > 메모리에서 고치거나 지운다.
+- **No server.** After install, the only download is the model file.
+- **No generated code.** The model can only call commands that are registered in the app, by name and arguments.
+- **Customizable.** The defaults are plain Markdown files that you can export, edit and import from inside the app, without rebuilding it.
+- **Local by default, external by choice.** General knowledge comes from the model. Phone facts come from real measurements through tools. The internet is used only through API tools that are off by default, need your own key where one is required, ask for approval on every call, and are logged.
 
-**AI가 쓰는 도구 (20개, 1개는 숨김)**
+Design decisions and principles are in [CLAUDE.md](CLAUDE.md) (in Korean).
 
-| 분야 | 명령 |
+## What is in it
+
+**Chat**
+- Multiple chats. The menu at the top left has the chat list and settings. The + at the top right opens a new chat, and End deletes the current chat and opens a new one.
+- A new chat is saved only when you send the first message.
+- Each chat has its own history and its own instructions (role, tone, topic). Memory (names, tone, saved notes) is shared across chats.
+- Long chats are summarized so the history stays within the context window.
+- The thinking process is shown as one line, and tool results are shown as cards.
+- Small talk and knowledge questions take a light path with a short prompt and no tool list.
+- Photo and file attachments. The model can see photos only after you download the vision file (mmproj).
+- Memory: "remember that ..." and "from now on ..." are saved, and you can edit or delete them in Settings > Memory.
+- Korean requests are translated to English by the same model before the main prompt. The answer comes back in the language you wrote in.
+
+**Tools the model can call**
+
+| Area | Commands |
 |---|---|
-| 방향·기울기 | `compass_open`, `compass_read`, `level_open`, `level_read` |
-| 센서 | `sensor_read`(가속도·자이로·자기장·기압·조도·근접·소리 등), `sensor_info` |
-| 위치 | `location_read`(좌표·속도·저장한 장소까지 거리), `place_save` |
-| API 도구(기본 꺼짐, 부를 때마다 승인) | `api_location_search`(OpenStreetMap 주소), `api_web_search`(Brave 검색 + 상위 3페이지 읽기), `api_gpt_image`(OpenAI 이미지 만들기·고치기) |
-| 기기 | `battery_get`, `flashlight`(켜기·끄기·깜빡임·SOS·모스부호), `camera_open` |
-| 무선 | `ble_scan`, `nfc_read`(읽기만) |
-| 일정 | `calendar_events`(읽기만) |
-| 알림 | `alert_set`(타이머, 센서 조건, 장소 도착), `alert_cancel`(숨김) |
-| 기타 | `memory_save`, `sketch_draw`(벡터·도트 그림) |
+| Direction and tilt | `compass_open`, `compass_read`, `level_open`, `level_read` |
+| Sensors | `sensor_read` (accelerometer, gyroscope, magnetometer, barometer, light, proximity, sound level and more), `sensor_info` |
+| Location | `location_read` (coordinates, speed, distance to saved places), `place_save` |
+| Device | `battery_get`, `flashlight` (on, off, blink, SOS, Morse code), `camera_open` |
+| Wireless | `ble_scan`, `nfc_read` (read only) |
+| Calendar | `calendar_events` (read only) |
+| Alerts | `alert_set` (timer, sensor condition, arriving at a place), `alert_cancel` (hidden from the model) |
+| Other | `memory_save`, `sketch_draw` (vector and pixel drawings) |
+| API tools (off by default, approval on every call) | `api_location_search` (OpenStreetMap addresses), `api_web_search` (Brave Search, then reads up to 3 top pages), `api_gpt_image` (OpenAI image generation and editing) |
 
-**설정 > 센서·권한**: 모든 센서에 실시간 값이나 읽기 화면이 있다. 튜너(음 이름·Hz·센트), Wi-Fi 신호(연결된 Wi-Fi 세기와 잡히는 목록)도 여기 있다.
+Only the tools that match the request are put into the prompt, because small models choose worse when the tool list is long.
 
-**설정 > 기본**: 모델 다운로드·선택, 언어(한국어/영어), 단위(미터법/야드파운드법, 섭씨/화씨).
+**Settings**
+- **General:** model download and selection, language (Korean or English), units, and export or import of the default configuration files.
+- **Tools:** turn each tool on or off and edit its name and description.
+- **API tools:** turn on external tools and enter your own keys.
+- **Sensors and permissions:** every sensor has a live value or a read screen. A tuner (note, Hz, cents) and a Wi-Fi signal screen are here too.
+- **Memory:** view, edit and delete what the app has learned.
 
-## 실기기 확인 상태
+**Configuration as Markdown.** Prompts, tool descriptions, the default profile and settings live in four files under `src/config/`. To change a prompt, edit the Markdown, not the code. In the app, Settings > General exports each file and imports your edited copy; an imported file overrides the defaults section by section, and you can reset it at any time.
 
-테스트 기기는 Galaxy S26+, 모델은 Gemma 4 E2B다.
+| What you can change | Where |
+|---|---|
+| System prompt rules, light-path prompt, translation rules and examples, summary prompt | `prompts.md` |
+| Tool and argument descriptions | `tools.md`, or Settings > Tools |
+| Tool on or off, the name the model sees | Settings > Tools |
+| Assistant name, your name, tone | `profile.md`, or Settings > Memory |
+| Translation, tool hints, direct run, tool rounds, history length, default language and units | `settings.md` |
+| Saved rules and facts | Settings > Memory |
+| Role, tone and topic for one chat | Chat settings |
 
-- **확인됨:** 설치와 모델 로딩, 채팅, 도구 호출, 위치와 가까운 도시, 도시까지 거리 카드, 가벼운 대화 경로(빨라짐), 지식 질문 답변.
-- **아직 확인 전:** 여러 채팅방, Wi-Fi 신호 화면, 손전등 깜빡임 간격, 튜너 정확도, 그리기 품질, 새 캘린더 모듈.
+Two things are fixed on purpose: you cannot add a new command without code, and you cannot remove the confirmation step from a command that needs one.
 
-자세한 확인 기록은 CLAUDE.md에 있다.
+## Verification status
 
-## Android / iOS 비교
+The test device is a Galaxy S26+ with Gemma 4 E2B.
 
-Android가 주 플랫폼이다. **iOS는 코드로만 대응해 두었고 빌드·실행해 본 적이 없다.** iOS 칸은 라이브러리 지원 여부와 OS 제약으로 판단한 예상이다.
+- **Confirmed on the device:** install and model loading, chat, tool calls, location, the light chat path (faster answers), knowledge answers.
+- **Not yet confirmed on the device:** multiple chats and draft chats, API tools and the approval sheet, translation speed, Wi-Fi signal screen, flashlight blink timing, tuner accuracy, drawing quality, the calendar module, configuration export and import.
 
-| 기능 | Android | iOS | 비고 |
+Tool-call accuracy was measured on a PC by running the app's own TypeScript against the same model (about 95% for tool and arguments on a 225-sentence set). Tool results in that harness are simulated, so it is not a substitute for testing on the device.
+
+The detailed log is in CLAUDE.md.
+
+## PC version
+
+`desktop/` holds a standalone PC version. It is an Electron window plus a bundled llama.cpp `llama-server`, which the app starts itself and talks to only on 127.0.0.1. It does not need Ollama. It reuses the phone app's `src/` (agent loop, prompts, tool selection, memory, chats, API tools, egress gateway) and replaces only the React Native and Expo modules.
+
+- Tools on PC: memory, drawing, timer alerts and the API tools. Phone sensor commands are not registered.
+- Measured on an i5-14450HX with 32GB RAM and no GPU: about 2 seconds to load E2B and about 21 tokens per second.
+- Windows x64 only so far. The installer is unsigned and does not include the model.
+- Not yet confirmed: photo attachments, the in-app model download, E4B, a GPU build, other operating systems.
+
+How to run and build it is in [desktop/README.md](desktop/README.md) (in Korean).
+
+## Android and iOS
+
+Android is the main platform. **iOS support exists only as code and has never been built or run.** The iOS column is an expectation based on library support and OS limits.
+
+| Feature | Android | iOS | Notes |
 |---|---|---|---|
-| 모델 실행 (llama.rn) | ✅ 확인됨 | ⚠️ 예상 | iOS는 Metal GPU. 큰 메모리 권한(`increased-memory-limit`) 필요, RAM 6GB 기기는 빠듯함 |
-| 사진 이해 (mmproj) | ✅ | ⚠️ 예상 | |
-| 채팅·여러 채팅방·메모리 | ✅ | ⚠️ 예상 | |
-| 모델 다운로드 | ✅ | ⚠️ 예상 | iOS는 앱을 백그라운드로 보내면 멈출 수 있음 |
-| 가속도·자이로·지자기·자세 | ✅ | ⚠️ 예상 | iOS는 가속도 부호가 반대(코드에서 처리) |
-| 나침반·수평계 | ✅ | ⚠️ 예상 | |
-| 기압계 | ✅ | ⚠️ 예상 | |
-| 걸음 수 | ✅ | ⚠️ 예상 | iOS는 동작·피트니스 권한 |
-| 조도 센서 | ✅ | ❌ | iOS는 앱이 읽을 수 없음. 밝기 알림은 거절 |
-| 근접 센서 | ✅ 로컬 모듈 | ❌ | iOS는 켜면 화면이 꺼져서 넣지 않음 |
-| GPS·거리·가까운 도시·편각 | ✅ 확인됨 | ⚠️ 예상 | |
-| 마이크 소리 크기 | ✅ | ⚠️ 예상 | |
-| 튜너 | ✅ 로컬 모듈 (Kotlin) | ⚠️ Swift 작성, 컴파일 안 해 봄 | AVAudioEngine + YIN |
-| 손전등·깜빡임·SOS·모스 | ✅ 로컬 모듈 (Kotlin) | ⚠️ Swift 작성, 컴파일 안 해 봄 | AVCaptureDevice torch |
-| 카메라·사진·파일 첨부 | ✅ | ⚠️ 예상 | 선택기 다녀온 뒤 사진 되찾기는 Android만 |
-| BLE 스캔 | ✅ | ⚠️ 예상 | |
-| NFC 읽기 | ✅ | ❌ (꺼 둠) | iOS는 NFC 권한 + 유료 개발자 계정 필요 |
-| Wi-Fi 신호·주변 목록 | ✅ 로컬 모듈 | ❌ | iOS는 스캔·신호 세기를 앱에 주지 않음 |
-| 캘린더 읽기 | ✅ 로컬 모듈 (Instances) | ⚠️ 예상 | iOS는 expo-calendar로 읽음 |
-| 배터리 | ✅ | ⚠️ 예상 | |
-| 그리기 | ✅ | ⚠️ 예상 | |
-| 진동 알림 | ✅ 패턴 | ⚠️ 단순 진동 | iOS는 진동 길이·패턴 제어 불가 |
-| 알림(되면 알려줘) | ✅ 앱이 떠 있을 때 | ⚠️ 예상, 앱이 떠 있을 때 | |
-| 완전 종료 버튼 | ✅ 로컬 모듈 | ❌ 숨김 | 애플이 앱 스스로 종료를 금지 |
-| 내 이름 추정(기기 이름) | ✅ | ❌ | iOS 16부터 기기 이름이 "iPhone"으로만 나옴 |
-| 빌드 | Windows 로컬 / EAS | Mac 또는 EAS iOS 빌드 | iOS는 Apple 개발자 계정(연 $99) 필요 |
+| Model runtime (llama.rn) | ✅ confirmed | ⚠️ expected | iOS uses Metal. Needs the `increased-memory-limit` entitlement, and 6GB devices are tight |
+| Photo understanding (mmproj) | ✅ | ⚠️ expected | |
+| Chat, multiple chats, memory | ✅ | ⚠️ expected | |
+| Model download | ✅ | ⚠️ expected | iOS may pause it in the background |
+| Accelerometer, gyroscope, magnetometer, attitude | ✅ | ⚠️ expected | iOS has the opposite accelerometer sign (handled in code) |
+| Compass and level | ✅ | ⚠️ expected | |
+| Barometer | ✅ | ⚠️ expected | |
+| Step count | ✅ | ⚠️ expected | iOS needs the Motion & Fitness permission |
+| Light sensor | ✅ | ❌ | Apps cannot read it on iOS. Brightness alerts are refused |
+| Proximity sensor | ✅ local module | ❌ | On iOS it turns the screen off, so it is left out |
+| GPS, distance to saved places, declination | ✅ confirmed | ⚠️ expected | |
+| Microphone sound level | ✅ | ⚠️ expected | |
+| Tuner | ✅ local module (Kotlin) | ⚠️ Swift written, never compiled | AVAudioEngine + YIN |
+| Flashlight, blink, SOS, Morse | ✅ local module (Kotlin) | ⚠️ Swift written, never compiled | AVCaptureDevice torch |
+| Camera, photo and file attachments | ✅ | ⚠️ expected | Recovering a photo after the picker is Android only |
+| BLE scan | ✅ | ⚠️ expected | |
+| NFC read | ✅ | ❌ (turned off) | iOS needs the NFC entitlement and a paid developer account |
+| Wi-Fi signal and nearby list | ✅ local module | ❌ | iOS does not give apps scan results or signal strength |
+| Calendar read | ✅ local module (Instances) | ⚠️ expected | iOS reads through expo-calendar |
+| Battery | ✅ | ⚠️ expected | |
+| Drawing | ✅ | ⚠️ expected | |
+| Vibration alerts | ✅ patterns | ⚠️ simple vibration | iOS cannot control length or pattern |
+| Alerts ("tell me when") | ✅ while the app is open | ⚠️ expected, while the app is open | |
+| Full exit button | ✅ local module | ❌ hidden | Apple does not allow apps to quit themselves |
+| Guessing my name from the device name | ✅ | ❌ | Since iOS 16 the device name is just "iPhone" |
+| Build | Windows local or EAS | Mac or EAS iOS build | iOS needs an Apple developer account |
 
-✅ 구현됨("확인됨"이 붙은 것만 실기기에서 확인, 나머지 확인 상태는 위 목록 참고) · ⚠️ 될 것으로 예상하지만 확인 안 됨 · ❌ 안 됨
+✅ implemented (only items marked "confirmed" were checked on the device; see the list above for the rest) · ⚠️ expected to work, not confirmed · ❌ not available
 
-## 빌드
+## Build
 
-### 준비
+### Setup
 ```powershell
 git clone https://github.com/shawnnoh/MyMyAi
 cd MyMyAi
 npm install
 ```
 
-### EAS Build (클라우드)
+### EAS Build (cloud)
 ```powershell
 npm install -g eas-cli
 eas login
 $env:EAS_NO_VCS = "1"
 eas build -p android --profile preview
 ```
-무료 플랜은 월 빌드 횟수 한도가 있다.
+The free plan has a monthly build limit.
 
-### 로컬 릴리스 빌드 (Windows)
-Android SDK, JDK, CMake 3.31.6(SDK Manager로 설치)이 필요하다.
+### Local release build (Windows)
+You need the Android SDK, a JDK and CMake 3.31.6 (install it with the SDK Manager).
 
 ```powershell
 npx expo prebuild -p android --no-install
 ```
-`android/local.properties`에 다음 두 줄을 넣는다. prebuild가 android 폴더를 다시 만들 때마다 지워지니 매번 넣어야 한다.
+Add these two lines to `android/local.properties`. Prebuild recreates the android folder, so add them again each time.
 ```
 sdk.dir=C\:\\Users\\<you>\\Android\\Sdk
 cmake.dir=C\:\\Users\\<you>\\Android\\Sdk\\cmake\\3.31.6
@@ -115,52 +157,61 @@ cmake.dir=C\:\\Users\\<you>\\Android\\Sdk\\cmake\\3.31.6
 cd android
 .\gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a
 ```
-- SDK 기본 CMake 3.22.1은 Windows 경로 길이 제한(260자) 때문에 실패해서 3.31.6을 쓴다.
-- JS만 바꿨으면 prebuild 없이 gradle만 다시 돌리면 된다.
-- **서명:** 루트에 `credentials.json`이 있으면(`eas credentials`에서 받은 키) EAS 빌드와 같은 키로 서명된다(`plugins/withLocalSigning.js`). 그래서 이미 설치한 앱 위에 덮어 설치할 수 있다. 없으면 디버그 키로 서명된다. 키 파일(`credentials.json`, `credentials/`, `*.jks`)은 `.gitignore`에 있다. **절대 커밋하지 않는다.**
+- The SDK's default CMake 3.22.1 fails on the Windows 260-character path limit, so 3.31.6 is used.
+- If only JS changed, run gradle again without prebuild.
+- **Signing:** if `credentials.json` is in the project root (the key from `eas credentials`), the build is signed with the same key as EAS builds (`plugins/withLocalSigning.js`), so it installs over an existing install. Without it, the debug key is used. Key files (`credentials.json`, `credentials/`, `*.jks`) are in `.gitignore`. **Never commit them.**
 
-## 구조
+## Layout
 
 ```
-App.tsx                    시작: 모델 확인 → 설정 또는 채팅
-modules/                   직접 만든 Android 네이티브 모듈(Kotlin)
-  calendar  pitch  proximity  torch  wifi
-plugins/                   Expo 설정 플러그인(로컬 서명, 카메라 ML Kit 제외)
+App.tsx                    startup: check the model, then setup or chat
+modules/                   local native modules (Kotlin, some Swift)
+  appexit  calendar  pitch  proximity  torch  wifi
+plugins/                   Expo config plugins (local signing, camera without ML Kit)
+desktop/                   PC version (Electron + bundled llama.cpp)
 src/
-  agent/      loop.ts(LLM↔도구 반복), route.ts(가벼운 대화 판별), shortcuts.ts(바로 실행),
-              capabilities.ts(쓸 수 있는 자원 안내), memoryIntent.ts
-  commands/   AI가 부르는 명령. register()로 등록
-  registry/   명령 등록, 도구 목록, Dispatcher(검증·권한·시간 제한·기록)
-  engine/     LLMEngine 인터페이스와 llama.rn 어댑터
-  sensors/    센서 읽기, 손전등 깜빡임, 튜너, Wi-Fi, NFC
-  geo/        가까운 도시·이름 검색(places.ts), 자기 편각(wmm.ts)
-  draw/       그림 도형 검사, 기본 그림
-  memory/     프로필·기억한 메모
-  store/      SQLite(대화, 채팅방, 송신 기록, 명령 기록)
-  privacy/    Egress Gateway(외부 통신 관문), 권한
-  settings/   언어, 단위
-  ui/         채팅, 메뉴, 채팅방 설정, 설정, 센서 화면, 라이브 패널
+  agent/      loop.ts (model and tool rounds), route.ts (light path), shortcuts.ts (direct run),
+              toolSelect.ts (tools per request), capabilities.ts, memoryIntent.ts
+  commands/   commands the model can call, registered with register()
+  config/     default prompts, tool descriptions, profile and settings as Markdown
+  registry/   command registry, tool list, dispatcher (validation, permission, time limit, log)
+  engine/     LLMEngine interface and the llama.rn adapter
+  models/     model catalog and download
+  sensors/    sensor reading, flashlight blink, tuner, Wi-Fi, NFC
+  geo/        magnetic declination (wmm.ts)
+  draw/       drawing shape checks, default drawings
+  memory/     profile and saved notes
+  watch/      pending alerts
+  attach/     photo and file attachments
+  store/      SQLite (messages, chats, egress log, command log)
+  privacy/    egress gateway (the only way out), permissions
+  settings/   language, units
+  ui/         chat, menu, chat settings, settings, sensor screens, live panels
 ```
 
-## 명령 추가하는 법
+## Adding a command
 
-`src/commands/`에 파일을 만들어 `register({...})`를 부르고, `src/commands/index.ts`에 import를 한 줄 추가한다.
-- 명령은 원시 값이 아니라 계산된 결과를 돌려준다. 샘플 500개 대신 "좌우 1.8도, 왼쪽이 낮음"처럼.
-- 카드만으로 답이 끝나는 명령은 결과에 `reply`(한 줄)를 넣는다. 그러면 모델을 다시 돌리지 않는다.
-- 되돌릴 수 없는 명령(전화, 발송, 삭제)은 `permission: 'confirm'`으로 등록한다.
+Create a file in `src/commands/`, call `register({...})`, and add one import line to `src/commands/index.ts`. Put its description in `src/config/tools.md`.
+- A command returns a computed result, not raw values: "1.8° left-right, left side lower" instead of 500 samples.
+- If the card alone is the answer, add a one-line `reply` to the result. The model is then not run again.
+- Register irreversible commands (calls, sending, deleting) with `permission: 'confirm'`.
 
-## 아직 없는 것
+## Not there yet
 
-- DB 암호화(SQLCipher), 모델 파일 해시 검증
-- 음성 입력, 연락처, 전화·문자·메일
-- 인터넷(최신 정보), BYOK 외부 API, 투명성 센터
-- 백그라운드 알림, 스킬(선언형 레시피)
-- 앱 아이콘
+- Database encryption (SQLCipher) and encrypted key storage
+- Model file hash check on the phone (the PC version checks it)
+- Voice input, contacts, calls, text messages and email
+- A transparency center (the egress log is recorded, but the phone has no screen for it yet)
+- Background alerts and skills (declarative recipes)
 
-## 라이선스와 출처
+## Support
 
-- 앱 코드: [Apache License 2.0](LICENSE). 가져다 쓰거나 고쳐서 배포할 때는 LICENSE와 [NOTICE](NOTICE)를 함께 넣어야 한다(앱이면 정보·라이선스 화면 등). NOTICE에 원저작자와 저장소 주소가 있다.
-- 의존성: React Native, Expo, llama.rn(llama.cpp), react-native-svg, react-native-ble-plx, react-native-nfc-manager. 모두 MIT(react-native-ble-plx는 package.json은 MIT, LICENSE 파일은 Apache 2.0). 앱 안 설정 > 기본 > 정보·오픈소스 라이선스에 목록이 있다.
-- 모델: Gemma 4, Apache 2.0. 앱에 넣지 않고 실행 때 받는다. Gemma는 Google의 상표다.
-- 주소 찾기 결과: © OpenStreetMap contributors (ODbL), API 도구를 켰을 때만.
-- 자기 편각: NOAA/NCEI World Magnetic Model 2025.
+MyMyAI is free and open source. If it is useful to you, you can [buy me a coffee on PayPal](https://paypal.me/shawnnoh).
+
+## License and credits
+
+- App code: [Apache License 2.0](LICENSE). If you reuse or redistribute it, include LICENSE and [NOTICE](NOTICE) (for an app, in an about or licenses screen). NOTICE names the original author and the repository.
+- Dependencies: React Native, Expo, llama.rn (llama.cpp), react-native-svg, react-native-ble-plx, react-native-nfc-manager. All MIT (react-native-ble-plx is MIT in package.json and Apache 2.0 in its LICENSE file). The list is in the app under Settings > General > About and open-source licenses. The PC version also uses Electron and llama.cpp (both MIT).
+- Model: Gemma 4, Apache 2.0. It is not bundled; the app downloads it. Gemma is a trademark of Google.
+- Address lookup results: © OpenStreetMap contributors (ODbL), only when the API tool is on.
+- Magnetic declination: NOAA/NCEI World Magnetic Model 2025.

@@ -187,7 +187,7 @@ export async function runTurn(
 
   // 1) 확실한 화면 열기 요청은 LLM 없이 바로 실행한다
   const sc = attachments.length ? null : matchShortcut(userText); // 첨부가 있으면 모델이 첨부를 보고 판단한다
-  const shortcut = sc && isToolEnabled(sc.command) ? sc : null; // 꺼 둔 도구는 바로 실행도 하지 않는다
+  const shortcut = sc && isToolEnabled(sc.command) && toolId(sc.command) ? sc : null; // 꺼 둔 도구, 이 기기에 없는 도구(PC판)는 바로 실행도 하지 않는다
   if (shortcut) {
     const id = `call_${Date.now()}`;
     const args = shortcut.args ? shortcut.args(userText) : {};
@@ -311,7 +311,7 @@ export async function runTurn(
         toolMessages.length === 0
           ? (claimedButNotDone(reply.text) ?? (promised ? shortcutForTarget(userText) : null))
           : null;
-      const claimed = claimed0 && isToolEnabled(claimed0.command) ? claimed0 : null;
+      const claimed = claimed0 && isToolEnabled(claimed0.command) && toolId(claimed0.command) ? claimed0 : null;
       if (claimed) {
         const id = `call_${Date.now()}`;
         const args = claimed.args ? claimed.args(userText) : {};

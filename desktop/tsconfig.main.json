@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "jsx": "react-jsx", "strict": true, "skipLibCheck": true, "noEmit": true, "esModuleInterop": true,
+    "types": ["node"], "lib": ["ES2023", "DOM"],
+    "paths": {
+      "react-native": ["./src/shims/react-native.ts"], "expo-sqlite": ["./src/shims/expo-sqlite.ts"], "expo-file-system/legacy": ["./src/shims/expo-file-system.ts"],
+      "expo-localization": ["./src/shims/expo-localization.ts"], "expo-device": ["./src/shims/expo-device.ts"], "expo-sensors": ["./src/shims/expo-sensors.ts"],
+      "expo-location": ["./src/shims/expo-location.ts"], "expo-modules-core": ["./src/shims/expo-modules-core.ts"]
+    }
+  },
+  "files": ["src/main/main.ts", "src/main/smoke.ts", "src/main/md.d.ts"]
+}

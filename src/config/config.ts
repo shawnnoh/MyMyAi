@@ -63,6 +63,8 @@ const BUNDLED: Record<ConfigFile, string> = { prompts: promptsMd, profile: profi
 const KV = 'configmd.v1';
 export const CONFIG_MAX_CHARS = 200_000;
 let overrides: Partial<Record<ConfigFile, string>> = {};
+// 플랫폼 기본값(PC판 desktop/config/*.md): 묶인 기본값 위, 사용자가 가져온 파일 아래에 깔린다. 폰에서는 비어 있다
+let platform: Partial<Record<ConfigFile, string>> = {};
 const listeners = new Set<() => void>();
 
 let PROMPTS: Record<string, string> = {};
@@ -71,7 +73,7 @@ let SETTINGS: Record<string, string> = {};
 let TOOLS: Record<string, ToolDoc> = {};
 
 // 기본값 위에 가져온 파일을 덩어리 단위로 덮는다
-const layered = (file: ConfigFile) => ({ ...sections(BUNDLED[file]), ...(overrides[file] ? sections(overrides[file]!) : {}) });
+const layered = (file: ConfigFile) => ({ ...sections(BUNDLED[file]), ...(platform[file] ? sections(platform[file]!) : {}), ...(overrides[file] ? sections(overrides[file]!) : {}) });
 const toolDocs = (md: string) => {
   const out: Record<string, ToolDoc> = {};
   for (const [id, body] of Object.entries(sections(md))) {
@@ -85,11 +87,12 @@ function rebuild() {
   PROMPTS = layered('prompts');
   PROFILE = layered('profile');
   const st = (md: string) => Object.assign({}, ...Object.values(sections(md)).map(keyValues)) as Record<string, string>;
-  SETTINGS = { ...st(BUNDLED.settings), ...(overrides.settings ? st(overrides.settings) : {}) };
-  const base = toolDocs(BUNDLED.tools);
-  const over = overrides.tools ? toolDocs(overrides.tools) : {};
-  TOOLS = { ...base };
-  for (const [id, d] of Object.entries(over)) TOOLS[id] = { description: d.description ?? base[id]?.description, params: { ...base[id]?.params, ...d.params } };
+  SETTINGS = { ...st(BUNDLED.settings), ...(platform.settings ? st(platform.settings) : {}), ...(overrides.settings ? st(overrides.settings) : {}) };
+  TOOLS = toolDocs(BUNDLED.tools);
+  for (const md of [platform.tools, overrides.tools]) {
+    if (!md) continue;
+    for (const [id, d] of Object.entries(toolDocs(md))) TOOLS[id] = { description: d.description ?? TOOLS[id]?.description, params: { ...TOOLS[id]?.params, ...d.params } };
+  }
   for (const l of listeners) l();
 }
 rebuild();
@@ -101,6 +104,11 @@ export async function loadConfigOverrides() {
   } catch {
     overrides = {};
   }
+  rebuild();
+}
+// PC판처럼 기본 문구가 다른 플랫폼이 시작할 때 한 번 부른다
+export function setPlatformDefaults(files: Partial<Record<ConfigFile, string>>) {
+  platform = files;
   rebuild();
 }
 // 지금 쓰는 파일 내용(가져온 것이 있으면 그것, 없으면 기본값). 내보내기에 쓴다

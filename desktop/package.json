@@ -1,0 +1,79 @@
+{
+  "name": "mymyai-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MyMyAI for PC (standalone, bundled llama.cpp)",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "typecheck": "tsc --noEmit -p .",
+    "dist": "node build.mjs && electron-builder --win nsis --x64 --publish never"
+  },
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2"
+  },
+  "author": "Shawn Noh",
+  "build": {
+    "appId": "com.mymyai.desktop",
+    "productName": "MyMyAI",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/index.html",
+      "dist/main.js",
+      "dist/preload.js",
+      "dist/renderer.js",
+      "dist/style.css",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/llama",
+        "to": "llama",
+        "filter": [
+          "*.dll",
+          "llama-server.exe",
+          "LICENSE*"
+        ]
+      },
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE.txt"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "MyMyAI-Setup-${version}.${ext}"
+    },
+    "electronLanguages": [
+      "en-US",
+      "ko"
+    ],
+    "publish": null
+  }
+}
