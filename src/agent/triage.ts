@@ -2,7 +2,7 @@ import type { LLMEngine } from '../engine/types';
 import { prompt, settingOn } from '../config/config';
 import { toolCatalog, toolId, toolName } from '../registry/registry';
 import { isToolEnabled } from '../registry/toolConfig';
-import { canAskToEnable } from './toolSelect';
+import { canAskToEnable, isMissingApi } from './toolSelect';
 
 // 도구 판단(2026-12-28 Shawn: "1차로 내장된 도구들이 필요한지 여부만 판단").
 // 낱말 규칙(toolSelect.ts)이 정하지 못한 요청만 여기로 온다. 모델에게 도구 이름과 설명 앞부분만 보여주고
@@ -32,7 +32,8 @@ export async function explainIntent(engine: LLMEngine, text: string): Promise<st
 // 2차: 도구 판단. intent가 켜져 있으면 풀어 쓴 의도를 원문과 같이 보여준다
 export async function triageByModel(engine: LLMEngine, text: string): Promise<string[] | null> {
   // 꺼져 있는 도구는 켤지 물어볼 수 있는 것만 보여준다(이미 거절한 것은 뺀다)
-  const catalog = toolCatalog().filter((t) => isToolEnabled(t.id) || canAskToEnable(t.id));
+  // 키가 없어 못 쓰는 API 도구도 보여준다: 고르면 쓰지는 않고 "이런 도구가 있다"고 알린다
+  const catalog = toolCatalog().filter((t) => isToolEnabled(t.id) || canAskToEnable(t.id) || isMissingApi(t.id));
   if (!catalog.length) return [];
   const intent = settingOn('intent', true) ? await explainIntent(engine, text) : '';
   trace('intent', intent);

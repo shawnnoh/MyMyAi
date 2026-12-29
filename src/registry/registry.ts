@@ -92,12 +92,15 @@ export function offerable(id: string): boolean {
   return true;
 }
 
-// 1차 판단용 도구 목록: 도구마다 호출 이름과 설명 앞부분만. 켜 둔 도구와, 꺼져 있어도 켤지 물어볼 수 있는 도구
+// 꺼 둔 API 도구가 키가 없어서 지금은 켜도 못 쓰는지
+export const apiKeyMissing = (id: string) => !!commands.get(id)?.api?.keyRequired && !getApiKey(id);
+
+// 도구 판단용 목록: 도구마다 호출 이름과 설명 앞부분만. 켜 둔 도구와 꺼 둔 도구 모두(어느 것을 보여줄지는 triage.ts가 고른다)
 export function toolCatalog(): { id: string; name: string; summary: string }[] {
   const p = currentPlatform();
   return [...commands.values()]
     .filter((c) => !c.hidden && c.platforms.includes(p))
-    .filter((c) => (isToolEnabled(c.name) ? (c.sensorsFor ? c.sensors.some(isSensorAllowed) : c.sensors.every(isSensorAllowed)) : offerable(c.name)))
+    .filter((c) => !isToolEnabled(c.name) || (c.sensorsFor ? c.sensors.some(isSensorAllowed) : c.sensors.every(isSensorAllowed)))
     .map((c) => {
       const d = (getOverride(c.name).description || c.description).replace(/\s+/g, ' ').trim();
       // 예시(Examples:) 앞까지만, 260자 이내. 첫 문장만 주면 sensor_read 같은 도구는 무엇을 재는지 안 보여서 덜 맞았다(40문장 중 34 → 36, 2026-12-28)

@@ -63,17 +63,21 @@ export interface ToolPick {
   narrowed: boolean; // true면 일부만 골랐다
   off: string[]; // 요청에 맞았지만 사용자가 꺼 둔 도구 id(메뉴 > 도구)
   matched: boolean; // false면 단서가 하나도 안 걸려서 규칙으로는 정하지 못했다(tools는 전부)
+  missing: string[]; // 요청에 맞지만 꺼져 있고 키가 없어 켤지 묻지도 못하는 API 도구 id. 있다는 것만 답 밑에 알린다
 }
 
 // 이번 실행에서 "켤까요?"에 아니라고 답한 도구. 같은 것을 요청마다 다시 묻지 않는다(앱을 다시 켜면 비워짐)
 const declined = new Set<string>();
 export const declineTool = (id: string) => void declined.add(id);
+export const isDeclined = (id: string) => declined.has(id);
+// 꺼 둔 API 도구 중 켤지 물을 수 없는 것(키 없음). 쓰지는 못해도 있다는 건 알린다(2026-12-29 Shawn). 거절한 것은 뺀다
+export const isMissingApi = (id: string) => API_TOOLS.has(id) && !isToolEnabled(id) && !canAskToEnable(id) && !declined.has(id);
 // 꺼져 있지만 켤지 물어볼 수 있는 도구(이 기기에 있고, 필요한 키가 있고, 아직 거절하지 않음)
 export const canAskToEnable = (id: string) => offerable(id) && !declined.has(id);
 
 // CUES 등은 명령 id 기준이다. 모델에게 보이는 이름은 바뀔 수 있다(메뉴 > 도구)
 const idOf = (s: ToolSpec) => toolId(s.function.name) ?? s.function.name;
-const result = (tools: ToolSpec[], narrowed: boolean, off: string[] = [], matched = true): ToolPick => ({ tools, ids: tools.map(idOf), narrowed, off, matched });
+const result = (tools: ToolSpec[], narrowed: boolean, off: string[] = [], matched = true, missing: string[] = []): ToolPick => ({ tools, ids: tools.map(idOf), narrowed, off, matched, missing });
 
 const CITY_ONLY = /도시|동네|지역|주소|번지|도로명|무슨 ?(길|거리|동)|어디야|어디에 ?있|where am i|what city|which city|city|address|street|neighbou?rhood/i;
 const COORD_CUE = /좌표|gps|위도|경도|속도|시속|고도|주차|저장|coordinates|latitude|longitude|speed|altitude|parking|saved/i;
@@ -87,19 +91,20 @@ export function selectTools(all: ToolSpec[], text: string, history: ChatMessage[
   if (opts.memoryIntent) want.add('memory_save');
   if (FOLLOW_UP.test(t)) for (const n of lastTurnTools(history)) want.add(n);
   // 꺼 둔 API 도구: 켤지 물어볼 수 있으면(키가 있거나 필요 없고, 아직 거절 안 함) 남겨서 묻고, 아니면 없는 것으로 친다(키 없는 사람이 대부분)
+  const missing = [...want].filter(isMissingApi);
   for (const id of API_TOOLS) if (!isToolEnabled(id) && !canAskToEnable(id)) want.delete(id);
   // 주소 찾기를 켜 두었고 도시·주소만 물으면 좌표 도구는 빼서 좌표만 답하고 끝나지 않게 한다(하네스 2026-12-18: "지금 무슨 도시야"에 location_read)
   if (want.has('api_location_search') && CITY_ONLY.test(t) && !COORD_CUE.test(t)) want.delete('location_read');
-  if (want.size === 0) return result(all, false, [], false);
+  if (want.size === 0) return result(all, false, [], false, missing);
   for (const pair of PAIRS) if (pair.some((n) => want.has(n))) pair.forEach((n) => want.add(n));
   const tools = all.filter((s) => want.has(idOf(s)));
   const off = [...want].filter((id) => !isToolEnabled(id));
   // 사용자가 꺼 둔 도구만 걸렸으면 다른 도구를 다 넣지 않는다. 프롬프트의 안내를 보고 꺼져 있다고 말하게 한다
   // (전부 넣으면 엉뚱한 도구로 대신하려 한다, 하네스 2026-12-17: "플래시 켜줘"에 alert_set을 권함)
-  if (tools.length === 0 && off.length) return result([], true, off);
+  if (tools.length === 0 && off.length) return result([], true, off, true, missing);
   // 걸린 도구가 이 기기에서 하나도 안 보이면(센서 꺼짐 등) 전부 넣어서 모델이 못 한다고 말하게 한다
-  if (tools.length === 0) return result(all, false);
-  return result(tools, tools.length < all.length, off);
+  if (tools.length === 0) return result(all, false, [], true, missing);
+  return result(tools, tools.length < all.length, off, true, missing);
 }
 
 // 1차 판단을 모델이 했을 때: 모델이 고른 도구 id로 같은 모양의 결과를 만든다

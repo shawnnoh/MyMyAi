@@ -2,7 +2,7 @@ import { isDrawRequest, presetFor } from '../draw/presets';
 import { getLang } from '../settings/language';
 import { L } from '../i18n';
 import type { ChatMessage, LLMEngine } from '../engine/types';
-import { dispatch, toolId, toolName, toolSpecs } from '../registry/registry';
+import { apiKeyMissing, dispatch, toolId, toolName, toolSpecs } from '../registry/registry';
 import { API_TOOLS, isToolEnabled, setToolOverride } from '../registry/toolConfig';
 import type { Card, CommandContext } from '../registry/types';
 import { addNote, applyTone, getMemory, memoryPrompt, savedFootnote } from '../memory/memory';
@@ -10,13 +10,15 @@ import { detectMemoryIntent, normalizeRule } from './memoryIntent';
 import { capabilitiesPrompt } from './capabilities';
 import { buildUserMessage, type Attachment } from '../attach/attachments';
 import { lightRoute, needsThought, needsTools, NEEDS_TOOLS_MARK } from './route';
-import { canAskToEnable, declineTool, pickByIds, selectTools, type ToolPick } from './toolSelect';
+import { canAskToEnable, declineTool, isMissingApi, pickByIds, selectTools, type ToolPick } from './toolSelect';
 import { triageByModel } from './triage';
 import { prompt, promptPairs, profileFallback, settingNum, settingOn } from '../config/config';
 import { claimedButNotDone, matchShortcut, promisedOnly, shortcutForTarget, shortcutReply } from './shortcuts';
 
 // 시험용 추적: 하네스가 globalThis.__mymyTrace를 달아 두면 1차 판단 결과를 받아 본다(앱에서는 아무 일도 안 함)
 const trace = (step: string, info: unknown) => (globalThis as { __mymyTrace?: (s: string, i: unknown) => void }).__mymyTrace?.(step, info);
+// 꺼 둔 API 도구가 있다고 이미 알린 것(앱을 다시 켜면 비워짐)
+const toldMissing = new Set<string>();
 const maxToolRounds = () => Math.max(1, Math.min(6, settingNum('max_tool_rounds', 3)));
 // 모델에게 주는 문구는 src/config/prompts.md에 있다. {tool:id}는 지금 호출 이름으로 채운다
 const pr = (key: string, vars: Record<string, string | number> = {}) => prompt(key, vars, toolName);
@@ -93,7 +95,7 @@ function systemPrompt(capabilities: string, canSeeImages: boolean, lang: AnswerL
 
 // 가벼운 대화용 프롬프트: 도구 목록·자원 안내 없이 정체성·시각·말투·메모리만 넣는다
 // hatch=false면 "기능이 필요하면 [TOOLS]" 줄을 뺀다(1차 판단을 모델이 이미 했을 때: 순수 LLM 프롬프트)
-function lightSystemPrompt(lang: AnswerLang, chatInstructions = '', chatSummary = '', hatch = true) {
+function lightSystemPrompt(lang: AnswerLang, chatInstructions = '', chatSummary = '', hatch = true, liveOff = false) {
   return [
     identity(),
     nowLine(),
@@ -102,6 +104,7 @@ function lightSystemPrompt(lang: AnswerLang, chatInstructions = '', chatSummary 
     FORMAT(),
     ...(hatch && isToolEnabled('api_web_search') ? [pr('light_search', { mark: NEEDS_TOOLS_MARK })] : []),
     ...(hatch ? [pr('light_no_tools', { mark: NEEDS_TOOLS_MARK })] : []),
+    ...(liveOff ? [pr('light_live_off')] : []),
     '',
     memoryPrompt(),
     chatBlock(chatInstructions),
@@ -214,15 +217,31 @@ export async function runTurn(
   const triageOn = settingOn('triage', true);
   const askOn = settingOn('ask_enable', true);
   let modelIds: string[] | null | undefined; // 모델에게 물은 결과(undefined: 아직 안 물음)
+  // 요청에 맞는 API 도구가 꺼져 있고 키도 없으면 쓰지는 못하지만, 그런 도구가 있다는 것은 답 밑에 알린다(2026-12-29 Shawn).
+  // 같은 도구는 앱을 켠 동안 한 번만 알린다
+  let liveOff = false; // 이번 요청이 꺼져 있는 인터넷 도구에 걸렸는지(도구 없는 프롬프트에 "지어내지 마"를 붙인다)
+  const noteMissing = (id: string) => {
+    liveOff = true;
+    if (toldMissing.has(id)) return;
+    toldMissing.add(id);
+    const name = toolName(id);
+    footnotes.push(
+      apiKeyMissing(id)
+        ? L(`🌐 ${name} 도구를 켜면 이런 요청을 인터넷으로 처리할 수 있어요 (메뉴 > API 도구, API 키 필요)`, `🌐 The ${name} tool can handle requests like this over the internet. It is off (Menu > API tools, needs an API key)`)
+        : L(`🌐 ${name} 도구를 켜면 이런 요청을 인터넷으로 처리할 수 있어요 (메뉴 > API 도구)`, `🌐 The ${name} tool can handle requests like this over the internet. It is off (Menu > API tools)`),
+    );
+  };
   const decide = async (useModel: boolean, asked = false): Promise<{ pick: ToolPick; pure: { thinking: boolean; hatch: boolean } | null }> => {
     const rule = selectTools(allTools, cueText, history, { memoryIntent: !!intent, attachments: attachments.length });
     let pick = rule;
+    rule.missing.forEach(noteMissing);
     let pure: { thinking: boolean; hatch: boolean } | null = null;
     if (attachments.length === 0 && !rule.matched) {
       const light = useModel ? null : lightRoute(userText, { attachments: 0, memoryIntent: !!intent, drawRequest: drawReq });
       if (light) pure = { thinking: light.thinking, hatch: true };
       else if (triageOn) {
         if (modelIds === undefined) modelIds = await triageByModel(engine, modelText);
+        modelIds?.filter(isMissingApi).forEach(noteMissing);
         const ids = modelIds?.filter((id) => isToolEnabled(id) || canAskToEnable(id));
         if (ids && ids.length === 0) pure = { thinking: needsThought(userText), hatch: false };
         else if (ids) pick = pickByIds(allTools, ids);
@@ -255,7 +274,7 @@ export async function runTurn(
   // ── 2차(도구 없음): 순수 LLM 프롬프트. 도구 목록·자원 안내 없이 정체성·시각·말투·메모리만 넣는다 ──
   const askPure = async (p: { thinking: boolean; hatch: boolean }) =>
     engine.chat({
-      messages: [{ role: 'system', content: lightSystemPrompt(lang, chatInstructions, chatSummary, p.hatch) }, ...textOnlyHistory(history), { role: 'user', content: modelText }],
+      messages: [{ role: 'system', content: lightSystemPrompt(lang, chatInstructions, chatSummary, p.hatch, liveOff) }, ...textOnlyHistory(history), { role: 'user', content: modelText }],
       thinking: p.thinking,
       maxTokens: p.thinking ? undefined : 512,
       onStream: (st) => {
@@ -267,7 +286,7 @@ export async function runTurn(
     const reply = await askPure(pure);
     const text = reply.text.trim();
     // 규칙만으로 "도구 필요 없음"이라 본 경우의 안전장치: 모델이 기능이 필요하다고 하거나, 약속만 하거나, 된 척하거나, 폰을 못 본다고 거절하면 1차를 모델에게 다시 묻는다
-    const doubtful = pure.hatch && (!text || needsTools(text) || promisedOnly(text) || !!claimedButNotDone(text) || PHONE_REFUSAL.test(text));
+    const doubtful = pure.hatch && (!text || needsTools(text) || promisedOnly(text) || !!claimedButNotDone(text) || (!liveOff && PHONE_REFUSAL.test(text))); // 꺼진 인터넷 도구에 걸린 요청은 "지금 확인 못 해"가 맞는 답이라 다시 돌리지 않는다
     if (!doubtful) {
       if (text) return { text: reply.text, cards, tokensPerSecond: reply.tokensPerSecond, toolMessages, footnotes };
     } else {
