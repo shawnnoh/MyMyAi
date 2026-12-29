@@ -2,7 +2,7 @@
   "expo": {
     "name": "마이마이AI",
     "slug": "mymyai",
-    "version": "0.9.0",
+    "version": "0.9.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "icon": "./assets/icon.png",
@@ -33,7 +33,8 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "backgroundColor": "#FFF1D6"
-      }
+      },
+      "versionCode": 2
     },
     "plugins": [
       "llama.rn",
