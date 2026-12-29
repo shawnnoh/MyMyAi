@@ -82,6 +82,30 @@ export function toolSpecs(): ToolSpec[] {
     }));
 }
 
+// 꺼져 있지만 사용자에게 "켤까요?"라고 물어볼 수 있는 도구인지(1차 판단, loop.ts).
+// 이 기기에 없거나 숨긴 명령, 키가 필요한데 키가 없는 API 도구는 물어도 쓸 수 없으니 묻지 않는다
+export function offerable(id: string): boolean {
+  const c = commands.get(id);
+  if (!c || c.hidden || isToolEnabled(id)) return false;
+  if (!c.platforms.includes(currentPlatform())) return false;
+  if (c.api?.keyRequired && !getApiKey(id)) return false;
+  return true;
+}
+
+// 1차 판단용 도구 목록: 도구마다 호출 이름과 설명 앞부분만. 켜 둔 도구와, 꺼져 있어도 켤지 물어볼 수 있는 도구
+export function toolCatalog(): { id: string; name: string; summary: string }[] {
+  const p = currentPlatform();
+  return [...commands.values()]
+    .filter((c) => !c.hidden && c.platforms.includes(p))
+    .filter((c) => (isToolEnabled(c.name) ? (c.sensorsFor ? c.sensors.some(isSensorAllowed) : c.sensors.every(isSensorAllowed)) : offerable(c.name)))
+    .map((c) => {
+      const d = (getOverride(c.name).description || c.description).replace(/\s+/g, ' ').trim();
+      // 예시(Examples:) 앞까지만, 260자 이내. 첫 문장만 주면 sensor_read 같은 도구는 무엇을 재는지 안 보여서 덜 맞았다(40문장 중 34 → 36, 2026-12-28)
+      const first = d.split(/\s*Examples?:/)[0];
+      return { id: c.name, name: toolName(c.name), summary: first.length > 260 ? `${first.slice(0, 257)}...` : first };
+    });
+}
+
 const TIMEOUT_MS = 30_000;
 
 // Dispatcher: 존재 확인 → 인자 검증 → 권한 확인 → 실행(시간 제한) → 기록

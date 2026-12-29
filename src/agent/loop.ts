@@ -3,17 +3,20 @@ import { getLang } from '../settings/language';
 import { L } from '../i18n';
 import type { ChatMessage, LLMEngine } from '../engine/types';
 import { dispatch, toolId, toolName, toolSpecs } from '../registry/registry';
-import { isToolEnabled } from '../registry/toolConfig';
+import { API_TOOLS, isToolEnabled, setToolOverride } from '../registry/toolConfig';
 import type { Card, CommandContext } from '../registry/types';
 import { addNote, applyTone, getMemory, memoryPrompt, savedFootnote } from '../memory/memory';
 import { detectMemoryIntent, normalizeRule } from './memoryIntent';
 import { capabilitiesPrompt } from './capabilities';
 import { buildUserMessage, type Attachment } from '../attach/attachments';
-import { lightRoute, needsTools, NEEDS_TOOLS_MARK } from './route';
-import { selectTools } from './toolSelect';
+import { lightRoute, needsThought, needsTools, NEEDS_TOOLS_MARK } from './route';
+import { canAskToEnable, declineTool, pickByIds, selectTools, type ToolPick } from './toolSelect';
+import { triageByModel } from './triage';
 import { prompt, promptPairs, profileFallback, settingNum, settingOn } from '../config/config';
 import { claimedButNotDone, matchShortcut, promisedOnly, shortcutForTarget, shortcutReply } from './shortcuts';
 
+// 시험용 추적: 하네스가 globalThis.__mymyTrace를 달아 두면 1차 판단 결과를 받아 본다(앱에서는 아무 일도 안 함)
+const trace = (step: string, info: unknown) => (globalThis as { __mymyTrace?: (s: string, i: unknown) => void }).__mymyTrace?.(step, info);
 const maxToolRounds = () => Math.max(1, Math.min(6, settingNum('max_tool_rounds', 3)));
 // 모델에게 주는 문구는 src/config/prompts.md에 있다. {tool:id}는 지금 호출 이름으로 채운다
 const pr = (key: string, vars: Record<string, string | number> = {}) => prompt(key, vars, toolName);
@@ -89,15 +92,16 @@ function systemPrompt(capabilities: string, canSeeImages: boolean, lang: AnswerL
 }
 
 // 가벼운 대화용 프롬프트: 도구 목록·자원 안내 없이 정체성·시각·말투·메모리만 넣는다
-function lightSystemPrompt(lang: AnswerLang, chatInstructions = '', chatSummary = '') {
+// hatch=false면 "기능이 필요하면 [TOOLS]" 줄을 뺀다(1차 판단을 모델이 이미 했을 때: 순수 LLM 프롬프트)
+function lightSystemPrompt(lang: AnswerLang, chatInstructions = '', chatSummary = '', hatch = true) {
   return [
     identity(),
     nowLine(),
     langLine(lang),
     KNOWLEDGE(),
     FORMAT(),
-    ...(isToolEnabled('api_web_search') ? [pr('light_search', { mark: NEEDS_TOOLS_MARK })] : []),
-    pr('light_no_tools', { mark: NEEDS_TOOLS_MARK }),
+    ...(hatch && isToolEnabled('api_web_search') ? [pr('light_search', { mark: NEEDS_TOOLS_MARK })] : []),
+    ...(hatch ? [pr('light_no_tools', { mark: NEEDS_TOOLS_MARK })] : []),
     '',
     memoryPrompt(),
     chatBlock(chatInstructions),
@@ -147,7 +151,7 @@ export async function runTurn(
   chatInstructions = '', // 채팅방 설정의 지시
   chatSummary = '', // 이 방의 이전 대화 요약(세션 메모리)
 ): Promise<TurnResult> {
-  const allTools = toolSpecs();
+  let allTools = toolSpecs();
   // 앞으로 지킬 지시나 정의를 말한 것 같으면, 저장할지 모델이 판단하도록 알려준다
   const intent = attachments.length ? null : detectMemoryIntent(userText);
   const lang = answerLangOf(userText); // 최종 답은 사용자가 쓴 언어로
@@ -200,15 +204,86 @@ export async function runTurn(
   // 도구 고르기는 원문과 번역문 낱말을 함께 본다
   const modelText = await toEnglish(engine, userText);
   const cueText = modelText === userText ? userText : `${userText}\n${modelText}`;
-  // 질문 낱말로 필요한 도구만 고른다(프롬프트가 짧아져 폰에서 빨라짐). 못 고르면 전부(toolSelect.ts)
-  const pick = selectTools(allTools, cueText, history, { memoryIntent: !!intent, attachments: attachments.length });
+  // ── 1차: 도구가 필요한지만 판단한다(2026-12-28 Shawn). 답하지도 실행하지도 않는다 ──
+  // (가) 낱말 규칙(toolSelect.ts)으로 도구가 정해지면 그 도구.
+  // (나) 규칙에 하나도 안 걸리고 폰 기능 낱말도 없으면(route.ts) 도구 필요 없음.
+  // (다) 규칙으로 못 정하면 모델에게 "어떤 도구가 필요한지"만 묻는다(triage.ts). 못 알아들을 답이면 예전처럼 전부.
+  // 고른 도구가 꺼져 있으면 켤지 묻고(켜면 설정에 저장), 그 답을 반영해 다시 정한다.
+  // 결과: pure가 있으면 2차는 도구 없는 프롬프트(순수 LLM), 없으면 pick.tools만 넣은 프롬프트
+  const drawReq = isDrawRequest(userText);
+  const triageOn = settingOn('triage', true);
+  const askOn = settingOn('ask_enable', true);
+  let modelIds: string[] | null | undefined; // 모델에게 물은 결과(undefined: 아직 안 물음)
+  const decide = async (useModel: boolean, asked = false): Promise<{ pick: ToolPick; pure: { thinking: boolean; hatch: boolean } | null }> => {
+    const rule = selectTools(allTools, cueText, history, { memoryIntent: !!intent, attachments: attachments.length });
+    let pick = rule;
+    let pure: { thinking: boolean; hatch: boolean } | null = null;
+    if (attachments.length === 0 && !rule.matched) {
+      const light = useModel ? null : lightRoute(userText, { attachments: 0, memoryIntent: !!intent, drawRequest: drawReq });
+      if (light) pure = { thinking: light.thinking, hatch: true };
+      else if (triageOn) {
+        if (modelIds === undefined) modelIds = await triageByModel(engine, modelText);
+        const ids = modelIds?.filter((id) => isToolEnabled(id) || canAskToEnable(id));
+        if (ids && ids.length === 0) pure = { thinking: needsThought(userText), hatch: false };
+        else if (ids) pick = pickByIds(allTools, ids);
+      }
+    }
+    // 꺼져 있는 도구: 켤지 묻는다. 한 턴에 한 번만 묻고, 거절한 도구는 이번 실행 동안 다시 묻지 않는다
+    const ask = pure || asked || !askOn ? [] : pick.off.filter(canAskToEnable);
+    if (!ask.length) return { pick, pure };
+    for (const id of ask) {
+      const name = toolName(id);
+      const ok = await ctx.confirm(
+        API_TOOLS.has(id)
+          ? L(`이 요청에는 ${name} 도구가 필요한데 꺼져 있어요. 켜고 계속할까요? (인터넷으로 나가는 도구라 부를 때마다 다시 물어요)`, `This request needs the ${name} tool, which is turned off. Turn it on and continue? (It uses the internet, so you are asked again on every call)`)
+          : L(`이 요청에는 ${name} 도구가 필요한데 꺼져 있어요. 켜고 계속할까요?`, `This request needs the ${name} tool, which is turned off. Turn it on and continue?`),
+      );
+      if (ok) await setToolOverride(id, { enabled: API_TOOLS.has(id) ? true : undefined });
+      else declineTool(id);
+    }
+    allTools = toolSpecs();
+    return decide(useModel, true);
+  };
+  let { pick, pure } = await decide(false);
+  trace('stage1', { by: modelIds !== undefined ? 'model' : pure ? 'rule:none' : pick.matched ? 'rule' : 'all', tools: pure ? [] : pick.ids, off: pick.off });
   const memoryHint = intent
     ? intent.type === 'rule'
       ? `\n${pr('memory_hint_rule')}`
       : `\n${pr('memory_hint_fact')}`
     : '';
 
-  // 1-1) 사용자가 꺼 둔 도구만 걸린 요청은 모델 없이 안내한다.
+  // ── 2차(도구 없음): 순수 LLM 프롬프트. 도구 목록·자원 안내 없이 정체성·시각·말투·메모리만 넣는다 ──
+  const askPure = async (p: { thinking: boolean; hatch: boolean }) =>
+    engine.chat({
+      messages: [{ role: 'system', content: lightSystemPrompt(lang, chatInstructions, chatSummary, p.hatch) }, ...textOnlyHistory(history), { role: 'user', content: modelText }],
+      thinking: p.thinking,
+      maxTokens: p.thinking ? undefined : 512,
+      onStream: (st) => {
+        if (st.reasoning) events.onReasoning(0, st.reasoning);
+        if (!/^\s*\[/.test(st.content)) events.onContent(st.content); // [TOOLS] 표시는 화면에 안 보이게
+      },
+    });
+  if (pure) {
+    const reply = await askPure(pure);
+    const text = reply.text.trim();
+    // 규칙만으로 "도구 필요 없음"이라 본 경우의 안전장치: 모델이 기능이 필요하다고 하거나, 약속만 하거나, 된 척하거나, 폰을 못 본다고 거절하면 1차를 모델에게 다시 묻는다
+    const doubtful = pure.hatch && (!text || needsTools(text) || promisedOnly(text) || !!claimedButNotDone(text) || PHONE_REFUSAL.test(text));
+    if (!doubtful) {
+      if (text) return { text: reply.text, cards, tokensPerSecond: reply.tokensPerSecond, toolMessages, footnotes };
+    } else {
+      events.onResetStream();
+      ({ pick, pure } = await decide(true));
+      trace('stage1-again', { by: 'model', tools: pure ? [] : pick.ids, off: pick.off });
+      if (pure) {
+        // 모델도 도구가 필요 없다고 했다: [TOOLS] 줄 없는 프롬프트로 다시 답한다
+        const again = await askPure(pure);
+        if (again.text.trim()) return { text: again.text, cards, tokensPerSecond: again.tokensPerSecond, toolMessages, footnotes };
+        events.onResetStream();
+      }
+    }
+  }
+
+  // 사용자가 꺼 둔 도구만 걸렸고 켜지 않기로 했으면 모델 없이 안내한다.
   // 도구 없이 모델에게 넘기면 E2B가 "켰어"라고 된 척했다(하네스 Q4_0, 2026-12-17)
   if (pick.tools.length === 0 && pick.off.length) {
     const names = pick.off.map(toolName).join(', ');
@@ -220,26 +295,7 @@ export async function runTurn(
     };
   }
 
-  // 2) 폰 기능이 필요 없는 가벼운 대화는 도구 없이 짧은 프롬프트로 빨리 답한다
-  const light = lightRoute(userText, { attachments: attachments.length, memoryIntent: !!intent, drawRequest: isDrawRequest(userText) });
-  if (light) {
-    const reply = await engine.chat({
-      messages: [{ role: 'system', content: lightSystemPrompt(lang, chatInstructions, chatSummary) }, ...textOnlyHistory(history), { role: 'user', content: modelText }],
-      thinking: light.thinking,
-      maxTokens: light.thinking ? undefined : 512,
-      onStream: (st) => {
-        if (st.reasoning) events.onReasoning(0, st.reasoning);
-        if (!/^\s*\[/.test(st.content)) events.onContent(st.content); // [TOOLS] 표시는 화면에 안 보이게
-      },
-    });
-    const text = reply.text.trim();
-    // 모델이 기능이 필요하다고 했거나, 약속만 하거나 된 척하면 전체 경로로 다시 돌린다
-    if (text && !needsTools(text) && !promisedOnly(text) && !claimedButNotDone(text) && !PHONE_REFUSAL.test(text)) {
-      return { text: reply.text, cards, tokensPerSecond: reply.tokensPerSecond, toolMessages, footnotes };
-    }
-    events.onResetStream();
-  }
-
+  // ── 2차(도구 있음): 1차에서 고른 도구만 넣은 프롬프트 ──
   const messages: ChatMessage[] = [
     { role: 'system', content: systemPrompt(await capabilitiesPrompt(pick.narrowed ? pick.ids : undefined, cueText, pick.off.map(toolName)), engine.supportsImages(), lang, memoryHint + (hintOn() && pick.narrowed ? toolHint(pick.tools.map((t) => t.function.name)) : ''), chatInstructions, chatSummary) },
     ...recentHistory(history),

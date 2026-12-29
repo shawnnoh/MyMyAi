@@ -28,7 +28,18 @@ import { ServerEngine } from './engine';
   const t0 = Date.now();
   await be.autoLoad();
   console.log('load ms', Date.now() - t0);
+  (globalThis as { __mymyTrace?: unknown }).__mymyTrace = (step: string, info: unknown) => console.log(`  {${step}}`, JSON.stringify(info));
   for (const text of process.argv.slice(2)) {
+    const sw = text.match(/^--(on|off)=(\w+)$/); // 도구 켜기·끄기
+    if (sw) {
+      await be.toolSet(sw[2], { enabled: sw[1] === 'on' });
+      continue;
+    }
+    const cf = text.match(/^--confirm=([01])$/); // 확인 창 답 바꾸기
+    if (cf) {
+      process.env.SMOKE_CONFIRM = cf[1];
+      continue;
+    }
     if (text === '--new') {
       await be.newChat();
       continue;

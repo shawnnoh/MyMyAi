@@ -33,6 +33,9 @@ const TOOL_CUE = new RegExp(
 // 생각(추론)이 도움이 될 만한 질문. 아니면 가벼운 경로에서는 생각 없이 바로 답한다
 const NEEDS_THOUGHT = /(\d\s*(%|퍼센트|프로)|곱하기|나누기|더하기|빼기|\d\s*[-+*\/x×÷]\s*\d|몇 ?(cm|센티|미터|km|키로|킬로|파운드|리터|분|초|도|그램|kg|마일|인치|피트)|섭씨|화씨|나누면|\d+% of|왜|어떻게|원리|설명|이유|차이|비교|계산|풀어|증명|추천|장단점|분석|요약|번역|정리|코드|\bwhy\b|\bhow (do|does|to|can|is it)\b|explain|compare|calculate|solve|recommend|summar|translate)/i;
 
+// 도구 없이 답할 때 생각을 켤지: 긴 말이거나 이유·계산·설명을 묻는 말
+export const needsThought = (text: string) => text.trim().length > 40 || NEEDS_THOUGHT.test(text);
+
 export interface LightRoute {
   thinking: boolean;
 }
@@ -43,7 +46,7 @@ export function lightRoute(text: string, opts: { attachments: number; memoryInte
   if (!t || opts.attachments > 0 || opts.memoryIntent || opts.drawRequest) return null;
   if (t.length > 200) return null; // 긴 요청은 무엇이 필요한지 모델이 판단하게 한다
   if (TOOL_CUE.test(t) || anyToolCue(t)) return null;
-  return { thinking: t.length > 40 || NEEDS_THOUGHT.test(t) };
+  return { thinking: needsThought(t) };
 }
 
 // 가벼운 경로에서 모델이 "도구가 필요하다"고 알리는 표시
